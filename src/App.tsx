@@ -1,0 +1,2068 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AdminSchool,
+  AdminSettings,
+  AppState,
+  AppUserAccount,
+  ArkasItem,
+  BenahiItem,
+  BenahiStatus,
+  KamusArkasItem,
+  KamusBarangItem,
+  PageId,
+  PrioritasLevel,
+  RkjmItem,
+  RkjpItem,
+  RktItem,
+  SchoolProfile,
+  StandarNasionalKode,
+  SupabaseConfig,
+  ToastItem,
+  UploadedFileInfo,
+  UserRole,
+} from './types/arapena';
+import {
+  DEFAULT_BOSP_CONFIG,
+  DEFAULT_STATE,
+  KAMUS_KODE_ARKAS,
+  KAMUS_KODE_BARANG,
+} from './data/dictionaries';
+import {
+  authenticateWithSupabase,
+  computeWorkspaceProgress,
+  deleteSchoolFromSupabase,
+  deleteSupabaseUser,
+  listSupabaseUsers,
+  loadSupabaseConfig,
+  pullStateFromSupabase,
+  pushStateToSupabase,
+  saveSupabaseConfig,
+  saveSupabaseUser,
+  testSupabaseConnection,
+} from './services/supabaseService';
+import {
+  computeBenahiPriority,
+  detectStandarFromText,
+  findKamusArkas,
+  findKamusBarangByArkas,
+  findKamusBarangByKode,
+  getStandarInfo,
+  inferArkasMappingFromText,
+  resolveStandarKode,
+  type InferredArkasMapping,
+  type ParsedKamusArkasResult,
+  type ParsedKamusBarangResult,
+  type ParsedRaporResult,
+} from './utils/excelUtils';
+import { parseIndicatorCode } from './utils/hierarchyUtils';
+import { getMissingSchoolFields, isSchoolProfileComplete } from './utils/schoolValidation';
+import { resolveSelectedInspirasi } from './components/FormattedCellText';
+import {
+  enrichRktItemWithIndicators,
+  expandBenahiToRkjpRows,
+  expandBenahiToRktRows,
+} from './utils/rktGenerator';
+import { buildStructuredBenahiPlan } from './utils/pbdRecommendations';
+import { LoginScreen } from './components/LoginScreen';
+import { Sidebar } from './components/Sidebar';
+import { Header } from './components/Header';
+import { ToastContainer } from './components/ToastContainer';
+import { PrintPageStyle } from './components/PrintPageStyle';
+import {
+  AddBenahiModal,
+  AddSchoolModal,
+  KamusArkasModal,
+  KamusBarangModal,
+  KamusIndikatorModal,
+} from './components/Modals';
+import { DashboardView } from './views/DashboardView';
+import { SekolahView } from './views/SekolahView';
+import { UploadView } from './views/UploadView';
+import { AnalisisView } from './views/AnalisisView';
+import { BenahiView } from './views/BenahiView';
+import { RkjmView } from './views/RkjmView';
+import { RkjpView } from './views/RkjpView';
+import { RktView } from './views/RktView';
+import { ArkasView } from './views/ArkasView';
+import { LaporanView } from './views/LaporanView';
+import { LaporanRaporView } from './views/LaporanRaporView';
+import { DokumenView } from './views/DokumenView';
+import { CadanganView } from './views/CadanganView';
+import {
+  AdminMonitoringView,
+  AdminPengaturanView,
+  AdminSekolahView,
+} from './views/AdminViews';
+
+const STATE_KEY = 'arapena_state_v2';
+const AUTH_KEY = 'arapena_logged_in';
+const CUSTOM_ARKAS_KEY = 'arapena_custom_arkas_v1';
+const CUSTOM_BARANG_KEY = 'arapena_custom_barang_v1';
+
+function loadCustomKamusArkas(): KamusArkasItem[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_ARKAS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadCustomKamusBarang(): KamusBarangItem[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_BARANG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadInitialState(): AppState {
+  try {
+    const customBarang = loadCustomKamusBarang();
+    const barangList = [...customBarang, ...KAMUS_KODE_BARANG];
+    const customArkas = loadCustomKamusArkas();
+    const arkasList = [...customArkas, ...KAMUS_KODE_ARKAS];
+    const raw = localStorage.getItem(STATE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AppState>;
+      const base = JSON.parse(JSON.stringify(DEFAULT_STATE)) as AppState;
+      const merged: AppState = {
+        ...base,
+        ...parsed,
+        school: { ...base.school, ...(parsed.school || {}) },
+        adminSettings: { ...base.adminSettings, ...(parsed.adminSettings || {}) },
+        indicators: Array.isArray(parsed.indicators) ? parsed.indicators : [],
+        laporanRapor: Array.isArray(parsed.laporanRapor) ? parsed.laporanRapor : undefined,
+        laporanRaporMeta: parsed.laporanRaporMeta,
+        uploadedFile: parsed.uploadedFile,
+        benahi: Array.isArray(parsed.benahi)
+          ? parsed.benahi.map((b) => {
+              const activeInsp = resolveSelectedInspirasi(b.inspirasi, b.selectedInspirasi);
+              const allInds = [
+                ...(Array.isArray(parsed.laporanRapor) ? parsed.laporanRapor : []),
+                ...(Array.isArray(parsed.indicators) ? parsed.indicators : []),
+              ];
+              const bInfo = parseIndicatorCode(b.indikator || '');
+              const matchedInd = allInds.find((ind) => {
+                if (bInfo) {
+                  const iInfo = parseIndicatorCode(ind.kode || '');
+                  if (iInfo && iInfo.normalizedCode === bInfo.normalizedCode) return true;
+                }
+                const nm = (ind.nama || '').trim().toLowerCase();
+                return nm.length >= 5 && (b.indikator || '').toLowerCase().includes(nm);
+              });
+              return {
+                ...b,
+                prioritas: matchedInd
+                  ? computeBenahiPriority(matchedInd.status, matchedInd.skor)
+                  : b.prioritas,
+                standarKode:
+                  b.standarKode ||
+                  detectStandarFromText(`${activeInsp} ${b.program} ${b.indikator}`),
+              };
+            })
+          : [],
+        benahiSaved: Boolean(parsed.benahiSaved),
+        benahiSavedAt: parsed.benahiSavedAt,
+        rkjm: Array.isArray(parsed.rkjm)
+          ? parsed.rkjm.map((r, i) => ({
+              ...r,
+              id: typeof r.id === 'number' ? r.id : Date.now() + i,
+            }))
+          : [],
+        rkjp: Array.isArray(parsed.rkjp)
+          ? parsed.rkjp.map((r, i) => ({
+              ...r,
+              id: typeof r.id === 'number' ? r.id : Date.now() + 3500 + i,
+            }))
+          : [],
+        rkt: Array.isArray(parsed.rkt)
+          ? parsed.rkt.map((r, i) =>
+              enrichRktItemWithIndicators(
+                {
+                  ...r,
+                  id: typeof r.id === 'number' ? r.id : Date.now() + 5000 + i,
+                  kodeArkas: r.kodeArkas || '05.02.05',
+                  standarKode:
+                    r.standarKode ||
+                    resolveStandarKode(undefined, r.kodeArkas || '05.02.05', r.kegiatan),
+                },
+                Array.isArray(parsed.indicators) ? parsed.indicators : [],
+                Array.isArray(parsed.laporanRapor) ? parsed.laporanRapor : [],
+                arkasList
+              )
+            )
+          : [],
+        arkas: Array.isArray(parsed.arkas)
+          ? parsed.arkas.map((a, i) => {
+              const text = `${a.uraian || ''} ${a.kegiatan || ''} ${a.kegiatanArkas || ''}`;
+              const isFoodWanted = /\b(makan|minum|konsumsi|snack|katering|nasi\s*kotak)\b/.test(text.toLowerCase());
+              const isStaleFood =
+                (a.kodeBarang === '5.1.02.01.01.0052' || a.kodeBarang === '5.1.02.01.01.0053') &&
+                !isFoodWanted;
+
+              const matched = isStaleFood
+                ? inferArkasMappingFromText(text, arkasList, barangList, a.standarKode)
+                : (findKamusBarangByKode(a.kodeBarang || '', barangList) ||
+                   findKamusBarangByArkas(a.kodeArkas || '', barangList, text));
+
+              const curHarga = Number(a.harga) || 0;
+              const resolvedKodeBarang = isStaleFood
+                ? (matched as InferredArkasMapping).kodeBarang || a.kodeBarang
+                : a.kodeBarang || (matched as KamusBarangItem | null)?.kodeBarang || '';
+              const resolvedRekening = isStaleFood
+                ? (matched as InferredArkasMapping).rekeningBelanja || a.rekeningBelanja
+                : a.rekeningBelanja ||
+                  (matched as KamusBarangItem | null)?.rekeningBelanja ||
+                  (matched as KamusBarangItem | null)?.namaBarang ||
+                  '';
+              const resolvedUraian = isStaleFood && a.uraian && a.uraian.toLowerCase().includes('konsumsi')
+                ? (matched as InferredArkasMapping).uraian || a.kegiatan || a.uraian
+                : a.uraian;
+
+              return {
+                ...a,
+                id: typeof a.id === 'number' ? a.id : Date.now() + 9000 + i,
+                standarKode: resolveStandarKode(
+                  a.standarKode,
+                  a.kodeArkas,
+                  `${a.kegiatan} ${a.kegiatanArkas}`
+                ),
+                kodeBarang: resolvedKodeBarang,
+                rekeningBelanja: resolvedRekening,
+                uraian: resolvedUraian,
+                sumberDana: a.sumberDana || 'BOSP Reguler',
+                satuan:
+                  a.satuan && a.satuan !== 'Paket'
+                    ? a.satuan
+                    : matched?.satuan || a.satuan || 'Paket',
+                harga: curHarga > 0 ? curHarga : matched?.harga || 0,
+              };
+            })
+          : [],
+        bospConfig: { ...DEFAULT_BOSP_CONFIG, ...(parsed.bospConfig || {}) },
+        adminSchools:
+          Array.isArray(parsed.adminSchools) && parsed.adminSchools.length > 0
+            ? parsed.adminSchools
+            : base.adminSchools,
+        schoolDataMap: parsed.schoolDataMap || {},
+      };
+
+      const isUntouchedLegacyDummy =
+        merged.school.npsn === '20504759' &&
+        merged.school.name === 'UPT SD Negeri Remen 2' &&
+        merged.school.kepsek === 'Drs. H. Sutrisno, M.Pd.' &&
+        merged.indicators.length === 0 &&
+        !merged.uploadedFile &&
+        merged.benahi.length === 0 &&
+        merged.rkjm.length === 0 &&
+        merged.rkjp.length === 0 &&
+        merged.rkt.length === 0 &&
+        merged.arkas.length === 0;
+
+      if (isUntouchedLegacyDummy) {
+        merged.school = { ...base.school, role: merged.school.role, logo: merged.school.logo };
+        merged.adminSchools = merged.adminSchools.filter((s) => s.npsn !== '20504759');
+        if (merged.adminSettings.instansi === 'Dinas Pendidikan Kab. Tuban') {
+          merged.adminSettings.instansi = '';
+        }
+      }
+
+      return merged;
+    }
+  } catch {
+    // Fallback to default state
+  }
+  return JSON.parse(JSON.stringify(DEFAULT_STATE)) as AppState;
+}
+
+function withUpdatedProgress(state: AppState): AppState {
+  const npsn = state.school.npsn.trim();
+  if (!npsn) {
+    return state;
+  }
+  const progress = computeWorkspaceProgress(state);
+  const exists = state.adminSchools.some((s) => s.npsn === npsn);
+  const adminSchools: AdminSchool[] = exists
+    ? state.adminSchools.map((s) =>
+        s.npsn === npsn
+          ? {
+              ...s,
+              name: state.school.name,
+              kec: state.school.kec,
+              kepsek: state.school.kepsek,
+              akreditasi: state.school.akreditasi,
+              progress,
+            }
+          : s
+      )
+    : [
+        ...state.adminSchools,
+        {
+          npsn,
+          name: state.school.name,
+          kec: state.school.kec,
+          kepsek: state.school.kepsek,
+          akreditasi: state.school.akreditasi,
+          status: 'Aktif',
+          progress,
+        },
+      ];
+
+  return {
+    ...state,
+    adminSchools,
+    schoolDataMap: {
+      ...state.schoolDataMap,
+      [npsn]: {
+        indicators: state.indicators,
+        laporanRapor: state.laporanRapor,
+        laporanRaporMeta: state.laporanRaporMeta,
+        uploadedFile: state.uploadedFile,
+        benahi: state.benahi,
+        benahiSaved: Boolean(state.benahiSaved),
+        benahiSavedAt: state.benahiSavedAt,
+        rkjm: state.rkjm,
+        rkjp: state.rkjp,
+        rkt: state.rkt,
+        arkas: state.arkas,
+        bospConfig: state.bospConfig || DEFAULT_BOSP_CONFIG,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+  };
+}
+
+export default function App() {
+  const [state, setState] = useState<AppState>(() => loadInitialState());
+  const [loggedIn, setLoggedIn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(AUTH_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [activePage, setActivePage] = useState<PageId>('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const [sbConfig, setSbConfig] = useState<SupabaseConfig>(() => loadSupabaseConfig());
+  const [sbConnected, setSbConnected] = useState(false);
+  const [savingDb, setSavingDb] = useState(false);
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [customKamusArkas, setCustomKamusArkas] = useState<KamusArkasItem[]>(() =>
+    loadCustomKamusArkas()
+  );
+  const [customKamusBarang, setCustomKamusBarang] = useState<KamusBarangItem[]>(() =>
+    loadCustomKamusBarang()
+  );
+  const [kamusIndOpen, setKamusIndOpen] = useState(false);
+  const [kamusArkasOpen, setKamusArkasOpen] = useState(false);
+  const [kamusBarangOpen, setKamusBarangOpen] = useState(false);
+  const [arkasPickerTarget, setArkasPickerTarget] = useState<
+    | { type: 'rkt'; id: number }
+    | { type: 'arkas'; id: number }
+    | null
+  >(null);
+  const [barangPickerTarget, setBarangPickerTarget] = useState<number | null>(null);
+  const [addBenahiOpen, setAddBenahiOpen] = useState(false);
+  const [addSchoolOpen, setAddSchoolOpen] = useState(false);
+
+  const autoSyncTimer = useRef<number | null>(null);
+  const isFirstRender = useRef(true);
+
+  const notify = useCallback(
+    (message: string, type: ToastItem['type'] = 'success') => {
+      const id = Date.now() + Math.floor(Math.random() * 1000);
+      setToasts((prev) => [...prev, { id, message, type }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3500);
+    },
+    []
+  );
+
+  // Simpan otomatis ke localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [state]);
+
+  // Cek koneksi latar belakang Supabase bila dikonfigurasi di env/kodingan
+  useEffect(() => {
+    if (sbConfig.url && sbConfig.anonKey) {
+      void testSupabaseConnection(sbConfig).then((res) => {
+        setSbConnected(res.ok);
+        if (res.ok && res.detectedMode && res.detectedMode !== sbConfig.mode) {
+          const updated = { ...sbConfig, mode: res.detectedMode };
+          setSbConfig(updated);
+          saveSupabaseConfig(updated);
+        }
+        if (res.ok) {
+          void listSupabaseUsers(sbConfig).then((u) => {
+            if (u.length) setState((prev) => ({ ...prev, users: u }));
+          });
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sinkronisasi latar belakang otomatis (debounced) bila dikonfigurasi
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    if (!sbConfig.autoSync || !sbConnected || !sbConfig.url || !sbConfig.anonKey) {
+      return;
+    }
+    if (autoSyncTimer.current) {
+      window.clearTimeout(autoSyncTimer.current);
+    }
+    autoSyncTimer.current = window.setTimeout(() => {
+      void pushStateToSupabase(state, sbConfig);
+    }, 1500);
+
+    return () => {
+      if (autoSyncTimer.current) window.clearTimeout(autoSyncTimer.current);
+    };
+  }, [state, sbConfig, sbConnected]);
+
+  const updateState = useCallback((updater: (prev: AppState) => AppState) => {
+    setState((prev) => withUpdatedProgress(updater(prev)));
+  }, []);
+
+  const handleRegister = (payload: {
+    namaSekolah: string;
+    npsn: string;
+    role: UserRole;
+    username: string;
+    password: string;
+    confirmPassword: string;
+  }): boolean => {
+    const { namaSekolah, npsn, role, username, password, confirmPassword } = payload;
+    const cleanNama = namaSekolah.trim();
+    const cleanNpsn = npsn.trim();
+    const cleanUsername = username.trim();
+    const targetRole: UserRole = role || 'Operator Sekolah';
+
+    if (!cleanNama || !cleanNpsn || !cleanUsername || !password || !confirmPassword) {
+      notify('Pendaftaran Gagal: Mohon lengkapi seluruh kolom formulir pendaftaran.', 'error');
+      return false;
+    }
+    if (password !== confirmPassword) {
+      notify('Pendaftaran Gagal: Kata sandi dan konfirmasi kata sandi tidak cocok.', 'error');
+      return false;
+    }
+
+    const lowerUsername = cleanUsername.toLowerCase();
+    const existingUsername = (state.users || []).find(
+      (u) => u.username.toLowerCase() === lowerUsername
+    );
+    if (existingUsername) {
+      notify(`Pendaftaran Gagal: Username "${cleanUsername}" sudah digunakan. Silakan pilih username lain.`, 'error');
+      return false;
+    }
+
+    const existingRoleForSchool = (state.users || []).find(
+      (u) => u.npsn === cleanNpsn && u.role === targetRole
+    );
+    if (existingRoleForSchool) {
+      notify(`Pendaftaran Gagal: Akun dengan peran ${targetRole} untuk NPSN ${cleanNpsn} sudah terdaftar.`, 'error');
+      return false;
+    }
+
+    const newUser: AppUserAccount = {
+      id: `usr_${Date.now()}`,
+      username: cleanUsername,
+      nama: targetRole === 'Kepala Sekolah' ? `Kepala Sekolah - ${cleanNama}` : `Operator - ${cleanNama}`,
+      role: targetRole,
+      npsn: cleanNpsn,
+      aktif: true,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const existingSchool = state.adminSchools.find((s) => s.npsn === cleanNpsn);
+    const updatedAdminSchools: AdminSchool[] = existingSchool
+      ? state.adminSchools.map((s) => (s.npsn === cleanNpsn ? { ...s, name: s.name || cleanNama } : s))
+      : [
+          ...state.adminSchools,
+          {
+            name: cleanNama,
+            npsn: cleanNpsn,
+            kec: '',
+            kepsek: targetRole === 'Kepala Sekolah' ? cleanNama : '',
+            akreditasi: 'B',
+            status: 'Aktif',
+            progress: 0,
+          },
+        ];
+
+    setState((prev) => ({
+      ...prev,
+      users: [...(prev.users || []), newUser],
+      adminSchools: updatedAdminSchools,
+    }));
+
+    if (sbConfig.url && sbConfig.anonKey && sbConnected) {
+      void saveSupabaseUser({ ...newUser, password }, sbConfig);
+    }
+
+    notify(
+      `Pendaftaran Berhasil! Akun ${targetRole} (${cleanUsername}) untuk ${cleanNama} telah terdaftar. Silakan masuk.`,
+      'success'
+    );
+    return true;
+  };
+
+  const handleLogin = async (username: string, password: string, selectedRole?: UserRole) => {
+    if (!username || !password) {
+      notify('Mohon lengkapi username dan kata sandi.', 'error');
+      return;
+    }
+
+    let role: UserRole = selectedRole || 'Operator Sekolah';
+    let targetNpsn = '';
+    let welcomeActor = '';
+
+    if (sbConfig.url && sbConfig.anonKey) {
+      const authRes = await authenticateWithSupabase(username, password, sbConfig);
+      if (authRes.handled) {
+        if (!authRes.ok || !authRes.user) {
+          notify(authRes.message || 'Username atau kata sandi salah.', 'error');
+          return;
+        }
+        role = authRes.user.role;
+        targetNpsn = authRes.user.npsn || '';
+        welcomeActor = authRes.user.nama;
+
+        const pulled = await pullStateFromSupabase(
+          {
+            ...state,
+            school: { ...state.school, role, npsn: targetNpsn || state.school.npsn },
+          },
+          sbConfig,
+          targetNpsn || undefined
+        );
+        if (pulled.ok && pulled.state) {
+          setState(pulled.state);
+          setSbConnected(true);
+        } else {
+          setState((prev) => ({
+            ...prev,
+            school: { ...prev.school, role },
+          }));
+        }
+
+        localStorage.setItem(AUTH_KEY, 'true');
+        setLoggedIn(true);
+        setActivePage(role === 'Admin Dinas' ? 'admin-sekolah' : 'dashboard');
+        notify(`Selamat datang${welcomeActor ? `, ${welcomeActor}` : ''}! Masuk sebagai ${role}.`, 'success');
+        return;
+      }
+    }
+
+    const cleanInput = username.trim();
+    const lower = cleanInput.toLowerCase();
+
+    // 1. Cari berdasarkan kecocokan Username persis
+    let matchedLocalUser = (state.users || []).find(
+      (u) => u.username.toLowerCase() === lower || (u.email && u.email.toLowerCase() === lower)
+    );
+
+    // 2. Jika input berupa NPSN (atau username tidak ketemu), cocokkan NPSN + Peran yang dipilih
+    if (!matchedLocalUser && selectedRole) {
+      matchedLocalUser = (state.users || []).find(
+        (u) => (u.npsn === cleanInput || u.username.toLowerCase() === lower) && u.role === selectedRole
+      );
+    }
+
+    // 3. Fallback: jika login menggunakan NPSN tanpa spesifikasi peran spesifik
+    if (!matchedLocalUser) {
+      matchedLocalUser = (state.users || []).find((u) => u.npsn === cleanInput);
+    }
+
+    if (matchedLocalUser) {
+      if (!matchedLocalUser.aktif) {
+        notify('Akun ini sedang dinonaktifkan oleh Admin Dinas.', 'error');
+        return;
+      }
+      role = matchedLocalUser.role;
+      targetNpsn = matchedLocalUser.npsn;
+      welcomeActor = matchedLocalUser.nama;
+    } else {
+      if (lower === 'admin' || lower.includes('admin@')) role = 'Admin Dinas';
+      else if (lower === 'kepsek' || lower.includes('kepsek@')) role = 'Kepala Sekolah';
+      else if (selectedRole) {
+        role = selectedRole;
+        if (/^\d{8}$/.test(cleanInput)) {
+          targetNpsn = cleanInput;
+        }
+      } else if (/^\d{8}$/.test(cleanInput)) {
+        targetNpsn = cleanInput;
+      }
+    }
+
+    setState((prev) => {
+      const targetSchool = targetNpsn
+        ? prev.adminSchools.find((s) => s.npsn === targetNpsn)
+        : undefined;
+      const ws = targetNpsn ? prev.schoolDataMap[targetNpsn] : undefined;
+      if (targetSchool && targetSchool.npsn !== prev.school.npsn) {
+        return {
+          ...prev,
+          school: {
+            ...prev.school,
+            name: targetSchool.name,
+            npsn: targetSchool.npsn,
+            kec: targetSchool.kec,
+            kepsek: targetSchool.kepsek,
+            akreditasi: targetSchool.akreditasi,
+            role,
+          },
+          indicators: ws?.indicators || [],
+          laporanRapor: ws?.laporanRapor,
+          laporanRaporMeta: ws?.laporanRaporMeta,
+          uploadedFile: ws?.uploadedFile,
+          benahi: ws?.benahi || [],
+          benahiSaved: Boolean(ws?.benahiSaved),
+          benahiSavedAt: ws?.benahiSavedAt,
+          rkjm: ws?.rkjm || [],
+          rkjp: ws?.rkjp || [],
+          rkt: ws?.rkt || [],
+          arkas: ws?.arkas || [],
+          bospConfig: ws?.bospConfig || DEFAULT_BOSP_CONFIG,
+        };
+      }
+      return {
+        ...prev,
+        school: {
+          ...prev.school,
+          role,
+          ...(targetSchool ? { name: targetSchool.name, npsn: targetSchool.npsn } : {}),
+        },
+      };
+    });
+    localStorage.setItem(AUTH_KEY, 'true');
+    setLoggedIn(true);
+    setActivePage(role === 'Admin Dinas' ? 'admin-sekolah' : 'dashboard');
+    notify(`Selamat datang${welcomeActor ? `, ${welcomeActor}` : ''}! Masuk sebagai ${role}.`, 'success');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem(AUTH_KEY);
+    setLoggedIn(false);
+    setSidebarOpen(false);
+    notify('Anda telah keluar dari aplikasi.', 'info');
+  };
+
+  const handleSaveMenuToDatabase = async (menuLabel: string, overrideState?: AppState) => {
+    const targetState = overrideState || state;
+    const computedState = withUpdatedProgress(targetState);
+    setState(computedState);
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(computedState));
+    } catch {
+      // Ignore quota errors
+    }
+
+    if (sbConfig.url && sbConfig.anonKey) {
+      setSavingDb(true);
+      try {
+        const res = await pushStateToSupabase(computedState, sbConfig);
+        if (res.ok) {
+          setSbConnected(true);
+          notify(`Data sudah tersimpan. Data ${menuLabel} berhasil disinkronkan ke database Supabase & lokal.`, 'success');
+        } else {
+          notify(`Data sudah tersimpan. Data ${menuLabel} tersimpan aman di perangkat lokal.`, 'success');
+        }
+      } catch {
+        notify(`Data sudah tersimpan. Data ${menuLabel} tersimpan aman di perangkat lokal.`, 'success');
+      } finally {
+        setSavingDb(false);
+      }
+    } else {
+      notify(`Data sudah tersimpan. Data ${menuLabel} berhasil disimpan di perangkat lokal.`, 'success');
+    }
+  };
+
+  const handleNavigate = (page: PageId) => {
+    if (page === 'upload' && !isSchoolProfileComplete(state.school)) {
+      const missing = getMissingSchoolFields(state.school);
+      notify(
+        `Menu Upload Rapor terkunci. Lengkapi Profil Sekolah terlebih dahulu (${missing.join(', ')}).`,
+        'warning'
+      );
+      setActivePage('sekolah');
+      setSidebarOpen(false);
+      return;
+    }
+    setActivePage(page);
+    setSidebarOpen(false);
+  };
+
+  // School handlers
+  const handleSaveSchool = (updated: SchoolProfile) => {
+    const nextState = { ...state, school: updated };
+    void handleSaveMenuToDatabase('Profil Sekolah', nextState);
+  };
+
+  const handleRoleChange = (role: UserRole) => {
+    setState((prev) => ({ ...prev, school: { ...prev.school, role } }));
+    notify(`Peran aktif diubah ke: ${role}`, 'info');
+  };
+
+  const handleSchoolLogoChange = (logo: string | undefined) => {
+    updateState((prev) => ({
+      ...prev,
+      school: { ...prev.school, logo },
+    }));
+    notify(
+      logo
+        ? 'Logo sekolah berhasil diperbarui.'
+        : 'Logo sekolah dihapus. Kembali ke logo bawaan.',
+      'success'
+    );
+  };
+
+  // Upload handler — RKJM, RKT, dan ARKAS tidak otomatis terisi sebelum Benahi dilaksanakan & disimpan
+  const handleParsedRapor = (result: ParsedRaporResult, fileInfo: UploadedFileInfo) => {
+    updateState((prev) => ({
+      ...prev,
+      uploadedFile: fileInfo,
+      indicators: result.indicators,
+      laporanRapor: result.laporanRapor && result.laporanRapor.length > 0 ? result.laporanRapor : undefined,
+      laporanRaporMeta: result.laporanRaporMeta,
+      benahi: result.benahi,
+      benahiSaved: false,
+      benahiSavedAt: undefined,
+      rkjm: [],
+      rkjp: [],
+      rkt: [],
+      arkas: [],
+    }));
+    notify('Berhasil Upload Rapor Pendidikan', 'success');
+  };
+
+  const handleDeleteUploadedFile = () => {
+    updateState((prev) => ({
+      ...prev,
+      uploadedFile: undefined,
+      indicators: [],
+      laporanRapor: undefined,
+      laporanRaporMeta: undefined,
+      benahi: [],
+      benahiSaved: false,
+      benahiSavedAt: undefined,
+      rkjm: [],
+      rkjp: [],
+      rkt: [],
+      arkas: [],
+    }));
+    notify('File dan seluruh data Rapor Pendidikan berhasil dihapus.', 'info');
+  };
+
+  // Analisis inline akar masalah update
+  const handleUpdateIndicatorAkar = (kode: string, nama: string, akar: string) => {
+    updateState((prev) => ({
+      ...prev,
+      indicators: prev.indicators.map((i) =>
+        i.kode === kode && i.nama === nama ? { ...i, akar } : i
+      ),
+    }));
+  };
+
+  // Benahi handlers
+  const handleAddBenahi = (item: {
+    indikator: string;
+    akar: string;
+    program: string;
+    inspirasi: string;
+    tautan: string;
+    prioritas: PrioritasLevel;
+    status: BenahiStatus;
+  }) => {
+    const newItem: BenahiItem = { id: Date.now(), ...item };
+    updateState((prev) => ({
+      ...prev,
+      benahi: [...prev.benahi, newItem],
+      benahiSaved: false,
+    }));
+    notify('Program Benahi ditambahkan.');
+  };
+
+  const handleSaveBenahi = () => {
+    if (!state.benahi.length) {
+      notify('Belum ada Program Benahi untuk disimpan.', 'info');
+      return;
+    }
+    const nextState: AppState = {
+      ...state,
+      benahiSaved: true,
+      benahiSavedAt: new Date().toISOString(),
+    };
+    void handleSaveMenuToDatabase('Program Benahi', nextState);
+  };
+
+  const connectedBenahiIndicators = useMemo(() => {
+    const set = new Set<string>();
+    const addKey = (val?: string) => {
+      if (!val) return;
+      const trimmed = val.trim().toLowerCase();
+      if (trimmed) set.add(trimmed);
+      const info = parseIndicatorCode(val);
+      if (info) set.add(info.normalizedCode.toLowerCase());
+    };
+    state.rkjm.forEach((r) => addKey(r.identifikasi));
+    state.rkjp.forEach((r) => addKey(r.identifikasi));
+    state.rkt.forEach((r) => addKey(r.identifikasi));
+    return set;
+  }, [state.rkjm, state.rkjp, state.rkt]);
+
+  const handleUpdateBenahi = (id: number, patch: Partial<BenahiItem>) => {
+    updateState((prev) => ({
+      ...prev,
+      benahi: prev.benahi.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+      benahiSaved: false,
+    }));
+  };
+
+  const handleDeleteBenahi = (id: number) => {
+    updateState((prev) => ({
+      ...prev,
+      benahi: prev.benahi.filter((b) => b.id !== id),
+      benahiSaved: false,
+    }));
+    notify('Program Benahi dihapus.', 'info');
+  };
+
+  const pushBenahiItemsToPipeline = (benahiItems: BenahiItem[], label?: string) => {
+    if (!benahiItems.length) {
+      notify('Belum ada indikator prioritas untuk dikirim.', 'info');
+      return;
+    }
+
+    let rkjmAdded = 0;
+    let rkjpAdded = 0;
+    let rktAdded = 0;
+    let arkasAdded = 0;
+
+    updateState((prev) => {
+      const tahunAktif = prev.adminSettings.tahun || '2026';
+      let seq = Date.now();
+      const nextId = () => ++seq;
+
+      const nextRkjm: RkjmItem[] = [...prev.rkjm];
+      const nextRkjp: RkjpItem[] = [...prev.rkjp];
+      const nextRkt: RktItem[] = [...prev.rkt];
+      const nextArkas: ArkasItem[] = [...prev.arkas];
+
+      benahiItems.forEach((b) => {
+        const plan = buildStructuredBenahiPlan({
+          indikator: b.indikator,
+          akar: b.akar,
+          program: b.program,
+          inspirasi: b.inspirasi,
+          selectedInspirasi: b.selectedInspirasi,
+          standarOverride: b.standarKode,
+          tahun: tahunAktif,
+          kamusArkas: mergedKamusArkas,
+          kamusBarang: mergedKamusBarang,
+        });
+
+        // 1. Hubungkan ke RKJM (tanpa label [TIDAK BERBIAYA] / [BERBIAYA], penjelasan bernomor)
+        const stripTag = (txt: string) =>
+          String(txt || '')
+            .replace(/^\[(?:TIDAK\s+)?(?:BERBIAYA|BERBAYAR)\]\s*/i, '')
+            .trim();
+        const isBudgetedExplanation = (txt: string) =>
+          /\[ARKAS\b|Anggaran:\s*Rp\s*[1-9]/i.test(String(txt || ''));
+
+        const freeKegiatan = stripTag(plan.tidakBerbiaya.benahi);
+        const freePenjelasan = plan.tidakBerbiaya.kegiatan
+          .map((uraian, i) => `${i + 1}. ${uraian}`)
+          .join('\n');
+        if (
+          !nextRkjm.some(
+            (r) =>
+              r.identifikasi === b.indikator &&
+              stripTag(r.kegiatan) === freeKegiatan &&
+              !isBudgetedExplanation(r.penjelasan)
+          )
+        ) {
+          nextRkjm.push({
+            id: nextId(),
+            identifikasi: b.indikator,
+            akar: b.akar,
+            kegiatan: freeKegiatan,
+            penjelasan: freePenjelasan,
+            y25: true,
+            p25: 100,
+            y26: true,
+            p26: 100,
+            y27: false,
+            p27: 0,
+            y28: false,
+            p28: 0,
+          });
+          rkjmAdded++;
+        }
+
+        const costedKegiatan = stripTag(plan.berbiaya.benahi);
+        const costedPenjelasan = plan.berbiaya.kegiatan
+          .map(
+            (act, i) =>
+              `${i + 1}. ${act.uraian} [ARKAS ${act.kodeArkas} | Rek. ${act.kodeBarang}]`
+          )
+          .join('\n');
+        if (
+          !nextRkjm.some(
+            (r) =>
+              r.identifikasi === b.indikator &&
+              stripTag(r.kegiatan) === costedKegiatan &&
+              isBudgetedExplanation(r.penjelasan)
+          )
+        ) {
+          nextRkjm.push({
+            id: nextId(),
+            identifikasi: b.indikator,
+            akar: b.akar,
+            kegiatan: costedKegiatan,
+            penjelasan: costedPenjelasan,
+            y25: true,
+            p25: 100,
+            y26: true,
+            p26: 100,
+            y27: false,
+            p27: 0,
+            y28: false,
+            p28: 0,
+          });
+          rkjmAdded++;
+        }
+
+        // 2. Hubungkan ke RKJP
+        const rkjpDrafts = expandBenahiToRkjpRows(
+          b,
+          tahunAktif,
+          nextId(),
+          mergedKamusArkas,
+          mergedKamusBarang
+        );
+        rkjpDrafts.forEach((d) => {
+          const exists = nextRkjp.some(
+            (r) =>
+              r.identifikasi === d.identifikasi &&
+              r.penjelasan.trim().toLowerCase() === d.penjelasan.trim().toLowerCase()
+          );
+          if (!exists) {
+            nextRkjp.push({ ...d, id: nextId() });
+            rkjpAdded++;
+          }
+        });
+
+        // 3. Hubungkan ke RKT (14 kolom + skor indikator)
+        const rktDrafts = expandBenahiToRktRows(
+          b,
+          tahunAktif,
+          nextId(),
+          mergedKamusArkas,
+          mergedKamusBarang,
+          prev.indicators,
+          prev.laporanRapor
+        );
+        rktDrafts.forEach((d) => {
+          const exists = nextRkt.some(
+            (r) =>
+              r.identifikasi === d.identifikasi &&
+              r.penjelasan.trim().toLowerCase() === d.penjelasan.trim().toLowerCase()
+          );
+          if (!exists) {
+            nextRkt.push({ ...d, id: nextId() });
+            rktAdded++;
+          }
+        });
+
+        // 4. Hubungkan item [BERBIAYA] langsung ke ARKAS
+        rktDrafts
+          .filter((r) => r.biaya === 'Ya')
+          .forEach((item) => {
+            const text = `${item.penjelasan || ''} ${item.kegiatan}`;
+            const mapping = inferArkasMappingFromText(
+              text,
+              mergedKamusArkas,
+              mergedKamusBarang,
+              item.standarKode
+            );
+            const kodeArkas =
+              item.kodeArkas && item.kodeArkas !== '05.02.05' ? item.kodeArkas : mapping.kodeArkas;
+            const ref = findKamusArkas(kodeArkas, mergedKamusArkas);
+            const refBarang =
+              (item.kodeBarang
+                ? findKamusBarangByKode(item.kodeBarang, mergedKamusBarang)
+                : null) ||
+              findKamusBarangByKode(mapping.kodeBarang, mergedKamusBarang) ||
+              findKamusBarangByArkas(kodeArkas, mergedKamusBarang, text);
+            const standarKode = resolveStandarKode(item.standarKode, kodeArkas, text);
+            const uraian =
+              item.penjelasan || refBarang?.namaBarang || mapping.uraian || item.kegiatan;
+            const already = nextArkas.some(
+              (a) =>
+                a.kegiatan.trim().toLowerCase() === item.kegiatan.trim().toLowerCase() &&
+                a.kodeArkas === kodeArkas &&
+                a.uraian.trim().toLowerCase() === uraian.trim().toLowerCase()
+            );
+            if (!already) {
+              nextArkas.push({
+                id: nextId(),
+                standarKode,
+                kodeArkas,
+                kegiatan: item.kegiatan,
+                penjelasan: item.penjelasan,
+                kegiatanArkas:
+                  ref?.komponen || mapping.kegiatanArkas || getStandarInfo(standarKode).nama,
+                kodeBarang: item.kodeBarang || refBarang?.kodeBarang || mapping.kodeBarang,
+                rekeningBelanja:
+                  item.rekeningBelanja || refBarang?.rekeningBelanja || mapping.rekeningBelanja,
+                sumberDana: item.sumberDana || 'BOSP Reguler',
+                jenisBelanja: refBarang?.jenis || mapping.jenisBelanja || 'Jasa',
+                uraian,
+                bulan: 'Januari',
+                volume: 1,
+                satuan: refBarang?.satuan || mapping.satuan || 'Paket',
+                harga: refBarang?.harga || mapping.harga || 65000,
+              });
+              arkasAdded++;
+            }
+          });
+      });
+
+      return {
+        ...prev,
+        rkjm: nextRkjm,
+        rkjp: nextRkjp,
+        rkt: nextRkt,
+        arkas: nextArkas,
+      };
+    });
+
+    const totalAdded = rkjmAdded + rkjpAdded + rktAdded + arkasAdded;
+    if (totalAdded > 0) {
+      notify(
+        `${label || 'Indikator prioritas'} dikirim & terhubung (${rkjmAdded} RKJM, ${rkjpAdded} RKJP, ${rktAdded} RKT, ${arkasAdded} ARKAS).`
+      );
+    } else {
+      notify(
+        `${label || 'Indikator prioritas'} sudah terhubung di RKJM, RKJP, RKT, dan ARKAS.`,
+        'info'
+      );
+    }
+  };
+
+  const handleSendBenahiPriority = (item: BenahiItem) => {
+    pushBenahiItemsToPipeline([item], `Indikator "${item.indikator}"`);
+  };
+
+  const handleSendAllHighPriorityBenahi = () => {
+    const allInds = [...(state.laporanRapor || []), ...state.indicators];
+    const highItems = state.benahi.filter((b) => {
+      const bInfo = parseIndicatorCode(b.indikator || '');
+      const matched = allInds.find((ind) => {
+        if (bInfo) {
+          const iInfo = parseIndicatorCode(ind.kode || '');
+          if (iInfo && iInfo.normalizedCode === bInfo.normalizedCode) return true;
+        }
+        const nm = (ind.nama || '').trim().toLowerCase();
+        return nm.length >= 5 && (b.indikator || '').toLowerCase().includes(nm);
+      });
+      const effectivePrioritas = matched
+        ? computeBenahiPriority(matched.status, matched.skor)
+        : b.prioritas;
+      return b.prioritas === 'Tinggi' || effectivePrioritas === 'Tinggi';
+    });
+
+    if (!highItems.length) {
+      notify('Belum ada indikator berprioritas Tinggi di Program Benahi.', 'info');
+      return;
+    }
+    pushBenahiItemsToPipeline(highItems, `${highItems.length} indikator Prioritas Tinggi`);
+  };
+
+  // RKJM handlers
+  const handleAddRkjm = () => {
+    const row: RkjmItem = {
+      id: Date.now(),
+      identifikasi: 'A.1 Kemampuan Literasi',
+      akar: 'Akar masalah hasil refleksi',
+      kegiatan: 'Kegiatan Benahi Baru',
+      penjelasan: 'Penjelasan implementasi kegiatan...',
+      y25: true,
+      p25: 100,
+      y26: true,
+      p26: 100,
+      y27: false,
+      p27: 0,
+      y28: false,
+      p28: 0,
+    };
+    updateState((prev) => ({ ...prev, rkjm: [...prev.rkjm, row] }));
+    notify('Baris RKJM ditambahkan.');
+  };
+
+  const handleUpdateRkjm = (id: number, patch: Partial<RkjmItem>) => {
+    updateState((prev) => ({
+      ...prev,
+      rkjm: prev.rkjm.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    }));
+  };
+
+  const handleDeleteRkjm = (id: number) => {
+    updateState((prev) => ({
+      ...prev,
+      rkjm: prev.rkjm.filter((r) => r.id !== id),
+    }));
+    notify('Baris RKJM dihapus.', 'info');
+  };
+
+  // RKJP handlers
+  const handleAddRkjp = () => {
+    const row: RkjpItem = {
+      id: Date.now(),
+      identifikasi: 'A.1 Kemampuan Literasi',
+      akar: 'Akar masalah hasil refleksi',
+      kegiatan:
+        '[TIDAK BERBIAYA] Peningkatan kompetensi guru dalam merancang pembelajaran berbasis teks dan penguatan budaya baca.',
+      penjelasan:
+        'Diskusi mingguan di Komunitas Belajar (Kombel) sekolah terkait modul literasi dan pembiasaan membaca 15 menit.',
+      biaya: 'Tidak',
+      kategoriBiaya: 'TIDAK BERBIAYA',
+      standarKode: '04',
+      kodeArkas: '',
+      kodeBarang: '',
+      rekeningBelanja: '',
+    };
+    updateState((prev) => ({ ...prev, rkjp: [...prev.rkjp, row] }));
+    notify('Baris RKJP ditambahkan.');
+  };
+
+  const handleUpdateRkjp = (id: number, patch: Partial<RkjpItem>) => {
+    updateState((prev) => ({
+      ...prev,
+      rkjp: prev.rkjp.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    }));
+  };
+
+  const handleDeleteRkjp = (id: number) => {
+    updateState((prev) => ({
+      ...prev,
+      rkjp: prev.rkjp.filter((r) => r.id !== id),
+    }));
+    notify('Baris RKJP dihapus.', 'info');
+  };
+
+  // RKT handlers
+  const handleAddRkt = () => {
+    const tahunAktif = state.adminSettings.tahun || '2026';
+    const row: RktItem = enrichRktItemWithIndicators(
+      {
+        id: Date.now(),
+        identifikasi: 'A.1 Kemampuan Literasi',
+        akar: 'Akar masalah hasil refleksi',
+        sumberData: 'Dapodik, Hasil TKA',
+        kegiatan:
+          '[TIDAK BERBIAYA] Peningkatan kompetensi guru dalam merancang pembelajaran berbasis teks dan penguatan budaya baca.',
+        penjelasan:
+          'Melaksanakan diskusi mingguan di Komunitas Belajar (Kombel) sekolah untuk membedah topik literasi di Rumah Pendidikan dan membiasakan literasi 15 menit sebelum pelajaran.',
+        biaya: 'Tidak',
+        kategoriBiaya: 'TIDAK BERBIAYA',
+        standarKode: '04',
+        namaSnp: 'PTK',
+        kodeArkas: '',
+        kegiatanArkas: 'Non ARKAS',
+        kodeBarang: '',
+        rekeningBelanja: '',
+        waktu: `Jan - Des ${tahunAktif}`,
+        pj: 'Guru & Kombel Sekolah',
+        sumberDana: 'Non-Anggaran (Rp 0)',
+      },
+      state.indicators,
+      state.laporanRapor,
+      mergedKamusArkas
+    );
+    updateState((prev) => ({ ...prev, rkt: [...prev.rkt, row] }));
+    notify('Baris RKT ditambahkan.');
+  };
+
+  const handleUpdateRkt = (id: number, patch: Partial<RktItem>) => {
+    updateState((prev) => ({
+      ...prev,
+      rkt: prev.rkt.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    }));
+  };
+
+  const handleDeleteRkt = (id: number) => {
+    updateState((prev) => ({
+      ...prev,
+      rkt: prev.rkt.filter((r) => r.id !== id),
+    }));
+    notify('Baris RKT dihapus.', 'info');
+  };
+
+  const mergedKamusArkas = useMemo(() => {
+    const map = new Map<string, KamusArkasItem>();
+    for (const k of customKamusArkas) {
+      map.set(`${k.kode.toLowerCase()}|${k.uraian.toLowerCase()}`, k);
+    }
+    for (const k of KAMUS_KODE_ARKAS) {
+      const hasSameKode = customKamusArkas.some(
+        (c) => c.kode.toLowerCase() === k.kode.toLowerCase()
+      );
+      if (!hasSameKode) {
+        map.set(`${k.kode.toLowerCase()}|${k.uraian.toLowerCase()}`, k);
+      }
+    }
+    return Array.from(map.values());
+  }, [customKamusArkas]);
+
+  const mergedKamusBarang = useMemo(() => {
+    const map = new Map<string, KamusBarangItem>();
+    for (const b of customKamusBarang) {
+      map.set(`${b.kodeBarang.toLowerCase()}|${b.namaBarang.toLowerCase()}`, b);
+    }
+    for (const b of KAMUS_KODE_BARANG) {
+      const hasSame = customKamusBarang.some(
+        (c) => c.kodeBarang.toLowerCase() === b.kodeBarang.toLowerCase()
+      );
+      if (!hasSame) {
+        map.set(`${b.kodeBarang.toLowerCase()}|${b.namaBarang.toLowerCase()}`, b);
+      }
+    }
+    return Array.from(map.values());
+  }, [customKamusBarang]);
+
+  const handleImportKamusArkas = (result: ParsedKamusArkasResult) => {
+    setCustomKamusArkas(result.items);
+    try {
+      localStorage.setItem(CUSTOM_ARKAS_KEY, JSON.stringify(result.items));
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (result.barangItems.length > 0) {
+      setCustomKamusBarang(result.barangItems);
+      try {
+        localStorage.setItem(CUSTOM_BARANG_KEY, JSON.stringify(result.barangItems));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    const barangMsg =
+      result.barangItems.length > 0 ? ` & ${result.barangItems.length} Kode Barang` : '';
+    notify(
+      `Berhasil mengimpor ${result.items.length} kode ARKAS${barangMsg} (${result.modalCount} Modal, ${result.jasaCount} Jasa, ${result.pegawaiCount} Pegawai).`
+    );
+  };
+
+  const handleResetKamusArkas = () => {
+    setCustomKamusArkas([]);
+    try {
+      localStorage.removeItem(CUSTOM_ARKAS_KEY);
+    } catch {
+      // Ignore
+    }
+    notify('Referensi Kode ARKAS dikembalikan ke daftar bawaan.', 'info');
+  };
+
+  const handleImportKamusBarang = (result: ParsedKamusBarangResult) => {
+    setCustomKamusBarang(result.items);
+    try {
+      localStorage.setItem(CUSTOM_BARANG_KEY, JSON.stringify(result.items));
+    } catch {
+      // Ignore storage quota errors
+    }
+    notify(
+      `Berhasil mengimpor ${result.items.length} Kode Barang (${result.modalCount} Modal, ${result.jasaCount} Jasa, ${result.pegawaiCount} Pegawai).`
+    );
+  };
+
+  const handleResetKamusBarang = () => {
+    setCustomKamusBarang([]);
+    try {
+      localStorage.removeItem(CUSTOM_BARANG_KEY);
+    } catch {
+      // Ignore
+    }
+    notify('Referensi Kode Barang dikembalikan ke daftar bawaan.', 'info');
+  };
+
+  const handleSendRktToArkas = (item: RktItem) => {
+    const text = `${item.penjelasan || ''} ${item.kegiatan}`;
+    const mapping = inferArkasMappingFromText(
+      text,
+      mergedKamusArkas,
+      mergedKamusBarang,
+      item.standarKode
+    );
+    const kodeArkas = (item.kodeArkas && item.kodeArkas !== '05.02.05') ? item.kodeArkas : mapping.kodeArkas;
+    const ref = findKamusArkas(kodeArkas, mergedKamusArkas);
+    const refBarang =
+      (item.kodeBarang ? findKamusBarangByKode(item.kodeBarang, mergedKamusBarang) : null) ||
+      findKamusBarangByKode(mapping.kodeBarang, mergedKamusBarang) ||
+      findKamusBarangByArkas(kodeArkas, mergedKamusBarang, text);
+    const standarKode = resolveStandarKode(item.standarKode, kodeArkas, text);
+    const newArkas: ArkasItem = {
+      id: Date.now(),
+      standarKode,
+      kodeArkas,
+      kegiatan: item.kegiatan,
+      penjelasan: item.penjelasan,
+      kegiatanArkas: ref?.komponen || mapping.kegiatanArkas,
+      kodeBarang: item.kodeBarang || refBarang?.kodeBarang || mapping.kodeBarang,
+      rekeningBelanja: item.rekeningBelanja || refBarang?.rekeningBelanja || mapping.rekeningBelanja,
+      sumberDana: item.sumberDana || 'BOSP Reguler',
+      jenisBelanja: refBarang?.jenis || mapping.jenisBelanja || 'Jasa',
+      uraian: item.penjelasan || refBarang?.namaBarang || mapping.uraian || item.kegiatan,
+      bulan: 'Januari',
+      volume: 1,
+      satuan: refBarang?.satuan || mapping.satuan || 'Paket',
+      harga: refBarang?.harga || mapping.harga || 65000,
+    };
+    updateState((prev) => ({
+      ...prev,
+      arkas: [...prev.arkas, newArkas],
+    }));
+    notify('Item dikirim ke anggaran ARKAS.');
+    setActivePage('arkas');
+  };
+
+  // ARKAS handlers
+  const handleAddArkas = (
+    presetStandar?: StandarNasionalKode,
+    presetSumberDana?: string
+  ) => {
+    const stdKode: StandarNasionalKode = presetStandar || '05';
+    const refInStandar =
+      mergedKamusArkas.find((k) => k.kode.startsWith(stdKode + '.')) ||
+      findKamusArkas('05.02.05', mergedKamusArkas);
+    const kodeArkas = refInStandar?.kode || '05.02.05';
+    const defaultBarang =
+      findKamusBarangByArkas(kodeArkas, mergedKamusBarang) ||
+      findKamusBarangByArkas('05.02.05', mergedKamusBarang);
+    const stdInfo = getStandarInfo(stdKode);
+    const row: ArkasItem = {
+      id: Date.now(),
+      standarKode: stdKode,
+      kodeArkas,
+      kegiatan: `Kegiatan ${stdInfo.singkat}`,
+      penjelasan: stdInfo.deskripsi,
+      kegiatanArkas: refInStandar?.komponen || stdInfo.nama,
+      kodeBarang: defaultBarang?.kodeBarang || '5.2.05.01.01.0003',
+      rekeningBelanja:
+        defaultBarang?.rekeningBelanja ||
+        defaultBarang?.namaBarang ||
+        'Belanja Barang dan Jasa BOSP',
+      sumberDana: presetSumberDana || 'BOSP Reguler',
+      jenisBelanja: defaultBarang?.jenis || refInStandar?.jenis || 'Modal',
+      uraian:
+        defaultBarang?.namaBarang ||
+        refInStandar?.uraian ||
+        'Pengadaan buku pengayaan dan referensi',
+      bulan: 'Januari',
+      volume: 1,
+      satuan: defaultBarang?.satuan || 'Paket',
+      harga: defaultBarang?.harga || 65000,
+    };
+    updateState((prev) => ({ ...prev, arkas: [...prev.arkas, row] }));
+    notify(`Item anggaran ARKAS (${stdInfo.kode} · ${stdInfo.singkat}) ditambahkan.`);
+  };
+
+  const handleSisipUraianArkas = (source: ArkasItem) => {
+    const duplicated: ArkasItem = {
+      ...source,
+      id: Date.now() + Math.floor(Math.random() * 100),
+      uraian: `${source.uraian} (Lanjutan)`.slice(0, 500),
+    };
+    updateState((prev) => {
+      const idx = prev.arkas.findIndex((a) => a.id === source.id);
+      if (idx === -1) return { ...prev, arkas: [...prev.arkas, duplicated] };
+      const copy = [...prev.arkas];
+      copy.splice(idx + 1, 0, duplicated);
+      return { ...prev, arkas: copy };
+    });
+    notify('Uraian disisipkan pada Kegiatan & Rekening Belanja yang sama (Sisip Uraian ARKAS 4).');
+  };
+
+  const handleUpdateArkas = (id: number, patch: Partial<ArkasItem>) => {
+    updateState((prev) => ({
+      ...prev,
+      arkas: prev.arkas.map((a) => {
+        if (a.id !== id) return a;
+        const next: ArkasItem = { ...a, ...patch };
+
+        // Jika kodeArkas diubah langsung
+        if (patch.kodeArkas !== undefined) {
+          const p = patch.kodeArkas.trim().slice(0, 2);
+          if (['01', '02', '03', '04', '05', '06', '07', '08'].includes(p)) {
+            next.standarKode = p as StandarNasionalKode;
+          }
+          const refArkas = findKamusArkas(patch.kodeArkas, mergedKamusArkas);
+          if (refArkas && patch.kegiatanArkas === undefined) {
+            next.kegiatanArkas = refArkas.komponen;
+          }
+          if (patch.kodeBarang === undefined) {
+            const matchedBarang = findKamusBarangByArkas(
+              patch.kodeArkas,
+              mergedKamusBarang,
+              next.uraian || next.kegiatan
+            );
+            if (matchedBarang) {
+              next.kodeBarang = matchedBarang.kodeBarang;
+              if (patch.rekeningBelanja === undefined) {
+                next.rekeningBelanja = matchedBarang.rekeningBelanja;
+              }
+              if (patch.jenisBelanja === undefined) {
+                next.jenisBelanja = matchedBarang.jenis;
+              }
+              if (patch.harga === undefined && !(Number(a.harga) > 0) && matchedBarang.harga) {
+                next.harga = matchedBarang.harga;
+              }
+            }
+          }
+        }
+
+        // Jika uraian atau kegiatan diedit, otomatis membaca dan menyesuaikan rekening & barang jika belum dikunci
+        if (
+          (patch.uraian !== undefined || patch.kegiatan !== undefined) &&
+          patch.kodeBarang === undefined
+        ) {
+          const text = `${next.uraian} ${next.kegiatan}`;
+          const mapping = inferArkasMappingFromText(
+            text,
+            mergedKamusArkas,
+            mergedKamusBarang,
+            next.standarKode
+          );
+          if (patch.kodeArkas === undefined && mapping.kodeArkas) {
+            next.kodeArkas = mapping.kodeArkas;
+            next.standarKode = mapping.standarKode;
+            next.kegiatanArkas = mapping.kegiatanArkas;
+          }
+          if (mapping.kodeBarang) {
+            next.kodeBarang = mapping.kodeBarang;
+            if (patch.rekeningBelanja === undefined) {
+              next.rekeningBelanja = mapping.rekeningBelanja;
+            }
+            if (patch.jenisBelanja === undefined) {
+              next.jenisBelanja = mapping.jenisBelanja;
+            }
+          }
+        }
+
+        if (patch.kodeBarang !== undefined) {
+          const matched = findKamusBarangByKode(patch.kodeBarang, mergedKamusBarang);
+          if (matched) {
+            if (patch.rekeningBelanja === undefined && matched.rekeningBelanja) {
+              next.rekeningBelanja = matched.rekeningBelanja;
+            }
+            if (patch.jenisBelanja === undefined && matched.jenis) {
+              next.jenisBelanja = matched.jenis;
+            }
+            if (patch.harga === undefined && !(Number(a.harga) > 0) && matched.harga) {
+              next.harga = matched.harga;
+              if ((!a.satuan || a.satuan === 'Paket') && matched.satuan) {
+                next.satuan = matched.satuan;
+              }
+            }
+          }
+        }
+        return next;
+      }),
+    }));
+  };
+
+  const handleDeleteArkas = (id: number) => {
+    updateState((prev) => ({
+      ...prev,
+      arkas: prev.arkas.filter((a) => a.id !== id),
+    }));
+    notify('Item anggaran ARKAS dihapus.', 'info');
+  };
+
+  const handleSelectKamusArkas = (item: KamusArkasItem) => {
+    if (!arkasPickerTarget) return;
+    if (arkasPickerTarget.type === 'rkt') {
+      const std = getStandarInfo(resolveStandarKode(undefined, item.kode));
+      handleUpdateRkt(arkasPickerTarget.id, {
+        kodeArkas: item.kode,
+        standarKode: std.kode,
+        namaSnp: std.singkat,
+        kegiatanArkas: item.uraian ? `Kegiatan ARKAS\n${item.uraian}` : 'Kegiatan ARKAS',
+      });
+      notify(`Kode ARKAS ${item.kode} dipilih untuk RKT.`);
+    } else {
+      const matchedBarang = findKamusBarangByArkas(item.kode, mergedKamusBarang);
+      const patch: Partial<ArkasItem> = {
+        standarKode: resolveStandarKode(undefined, item.kode),
+        kodeArkas: item.kode,
+        kegiatanArkas: item.komponen,
+        jenisBelanja: item.jenis,
+        uraian: item.uraian,
+      };
+      const resolvedKodeBarang = item.kodeBarang || matchedBarang?.kodeBarang;
+      if (resolvedKodeBarang) patch.kodeBarang = resolvedKodeBarang;
+      if (matchedBarang?.rekeningBelanja || matchedBarang?.namaBarang) {
+        patch.rekeningBelanja = matchedBarang.rekeningBelanja || matchedBarang.namaBarang;
+      }
+      if (item.satuan || matchedBarang?.satuan) {
+        patch.satuan = item.satuan || matchedBarang?.satuan;
+      }
+      if ((item.harga && item.harga > 0) || (matchedBarang?.harga && matchedBarang.harga > 0)) {
+        patch.harga = item.harga || matchedBarang?.harga;
+      }
+      handleUpdateArkas(arkasPickerTarget.id, patch);
+      notify(`Kode ARKAS ${item.kode} diterapkan.`);
+    }
+    setArkasPickerTarget(null);
+  };
+
+  const handleSelectKamusBarang = (item: KamusBarangItem) => {
+    if (barangPickerTarget === null) return;
+    const patch: Partial<ArkasItem> = {
+      kodeBarang: item.kodeBarang,
+      rekeningBelanja: item.rekeningBelanja || item.namaBarang,
+      uraian: item.namaBarang,
+      jenisBelanja: item.jenis,
+    };
+    if (item.satuan) patch.satuan = item.satuan;
+    if (item.harga && item.harga > 0) patch.harga = item.harga;
+    if (item.kodeArkas) {
+      patch.kodeArkas = item.kodeArkas;
+      patch.standarKode = resolveStandarKode(undefined, item.kodeArkas);
+    }
+    handleUpdateArkas(barangPickerTarget, patch);
+    notify(`Kode Rekening/Barang ${item.kodeBarang} diterapkan.`);
+    setBarangPickerTarget(null);
+  };
+
+  // Admin handlers
+  const handleAddAdminSchool = (school: AdminSchool) => {
+    setState((prev) => {
+      const exists = prev.adminSchools.some((s) => s.npsn === school.npsn);
+      if (exists) {
+        notify(`Sekolah dengan NPSN ${school.npsn} sudah terdaftar.`, 'warning');
+        return prev;
+      }
+      notify('Sekolah binaan berhasil ditambahkan.');
+      return { ...prev, adminSchools: [...prev.adminSchools, school] };
+    });
+  };
+
+  const handleDeleteAdminSchool = (npsn: string) => {
+    setState((prev) => ({
+      ...prev,
+      adminSchools: prev.adminSchools.filter((s) => s.npsn !== npsn),
+    }));
+    if (sbConnected) {
+      void deleteSchoolFromSupabase(npsn, sbConfig);
+    }
+    notify('Sekolah binaan dihapus.', 'info');
+  };
+
+  const handleSwitchSchool = (npsn: string) => {
+    const target = state.adminSchools.find((s) => s.npsn === npsn);
+    if (!target) {
+      notify('Data sekolah tidak ditemukan.', 'error');
+      return;
+    }
+
+    setState((prev) => {
+      const savedMap = {
+        ...prev.schoolDataMap,
+        [prev.school.npsn]: {
+          indicators: prev.indicators,
+          laporanRapor: prev.laporanRapor,
+          laporanRaporMeta: prev.laporanRaporMeta,
+          uploadedFile: prev.uploadedFile,
+          benahi: prev.benahi,
+          benahiSaved: Boolean(prev.benahiSaved),
+          benahiSavedAt: prev.benahiSavedAt,
+          rkjm: prev.rkjm,
+          rkjp: prev.rkjp,
+          rkt: prev.rkt,
+          arkas: prev.arkas,
+          bospConfig: prev.bospConfig || DEFAULT_BOSP_CONFIG,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+      const ws = savedMap[npsn] || {
+        indicators: [],
+        laporanRapor: undefined,
+        laporanRaporMeta: undefined,
+        uploadedFile: undefined,
+        benahi: [],
+        benahiSaved: false,
+        benahiSavedAt: undefined,
+        rkjm: [],
+        rkjp: [],
+        rkt: [],
+        arkas: [],
+        bospConfig: DEFAULT_BOSP_CONFIG,
+      };
+      return {
+        ...prev,
+        school: {
+          ...prev.school,
+          name: target.name,
+          npsn: target.npsn,
+          kec: target.kec,
+          kepsek: target.kepsek,
+          akreditasi: target.akreditasi,
+        },
+        indicators: ws.indicators,
+        laporanRapor: ws.laporanRapor,
+        laporanRaporMeta: ws.laporanRaporMeta,
+        uploadedFile: ws.uploadedFile,
+        benahi: ws.benahi,
+        benahiSaved: Boolean(ws.benahiSaved),
+        benahiSavedAt: ws.benahiSavedAt,
+        rkjm: ws.rkjm,
+        rkjp: ws.rkjp || [],
+        rkt: ws.rkt,
+        arkas: ws.arkas,
+        bospConfig: ws.bospConfig || DEFAULT_BOSP_CONFIG,
+        schoolDataMap: savedMap,
+      };
+    });
+
+    notify(`Beralih ke ruang kerja ${target.name} (${target.npsn}).`);
+    setActivePage('dashboard');
+  };
+
+  const handleSaveAdminSettings = (next: AdminSettings) => {
+    const nextState = { ...state, adminSettings: next };
+    void handleSaveMenuToDatabase('Pengaturan Sistem', nextState);
+  };
+
+  const handleChangeTahun = (nextTahun: string) => {
+    setState((prev) => ({
+      ...prev,
+      adminSettings: { ...prev.adminSettings, tahun: nextTahun },
+    }));
+    notify(`Tahun anggaran aktif diubah ke ${nextTahun}.`);
+  };
+
+  // Manajemen akun pengguna multi-sekolah (sinkron latar belakang bila backend aktif)
+  const handleRefreshUsers = async () => {
+    if (!sbConnected) return;
+    const users = await listSupabaseUsers(sbConfig);
+    setState((prev) => ({ ...prev, users }));
+  };
+
+  const handleSaveUserAccount = async (payload: {
+    id?: string;
+    username: string;
+    nama: string;
+    role: UserRole;
+    npsn?: string;
+    email?: string;
+    password?: string;
+    aktif: boolean;
+  }): Promise<boolean> => {
+    if (sbConnected && sbConfig.mode === 'normalized') {
+      const res = await saveSupabaseUser(payload, sbConfig);
+      if (!res.ok) {
+        notify(res.message, 'error');
+        return false;
+      }
+      await handleRefreshUsers();
+      notify('Akun pengguna berhasil disimpan.', 'success');
+      return true;
+    }
+
+    const nextUser: AppUserAccount = {
+      id: payload.id || `local-${Date.now()}`,
+      username: payload.username,
+      nama: payload.nama,
+      role: payload.role,
+      npsn: payload.npsn || '',
+      email: payload.email || '',
+      aktif: payload.aktif,
+      updatedAt: new Date().toISOString(),
+    };
+    setState((prev) => {
+      const list = prev.users || [];
+      const exists = list.some((u) => u.id === nextUser.id || u.username === nextUser.username);
+      const updated = exists
+        ? list.map((u) => (u.id === nextUser.id || u.username === nextUser.username ? nextUser : u))
+        : [...list, nextUser];
+      return { ...prev, users: updated };
+    });
+    notify('Akun pengguna berhasil disimpan.', 'success');
+    return true;
+  };
+
+  const handleDeleteUserAccount = async (id: string) => {
+    if (sbConnected && sbConfig.mode === 'normalized') {
+      const res = await deleteSupabaseUser(id, sbConfig);
+      if (!res.ok) {
+        notify(res.message, 'error');
+        return;
+      }
+      await handleRefreshUsers();
+      notify('Akun pengguna dihapus.', 'info');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      users: (prev.users || []).filter((u) => u.id !== id),
+    }));
+    notify('Akun pengguna dihapus.', 'info');
+  };
+
+  const handleRestoreBackup = (parsed: Partial<AppState>, fileName: string) => {
+    const base = JSON.parse(JSON.stringify(DEFAULT_STATE)) as AppState;
+    const merged: AppState = {
+      ...base,
+      ...parsed,
+      rkjp: Array.isArray(parsed.rkjp) ? parsed.rkjp : [],
+      school: { ...base.school, ...(parsed.school || {}) },
+      adminSettings: { ...base.adminSettings, ...(parsed.adminSettings || {}) },
+    };
+    setState(withUpdatedProgress(merged));
+    notify(`Backup berhasil dipulihkan dari ${fileName}.`);
+  };
+
+  const handleResetAll = () => {
+    const fresh = JSON.parse(JSON.stringify(DEFAULT_STATE)) as AppState;
+    setState(fresh);
+    notify('Semua data lokal direset ke awal.', 'info');
+  };
+
+  if (!loggedIn) {
+    return (
+      <>
+        <ToastContainer
+          toasts={toasts}
+          onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
+        />
+        <LoginScreen
+          schoolLogo={state.adminSettings.logoKabupaten}
+          schoolName={state.adminSettings.instansi || 'Dinas Pendidikan'}
+          onLogin={handleLogin}
+          onRegister={handleRegister}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex bg-slate-50 text-slate-900 print-block-root">
+      <PrintPageStyle schoolName={state.school.name} />
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
+      />
+
+      <Sidebar
+        activePage={activePage}
+        school={state.school}
+        adminSettings={state.adminSettings}
+        open={sidebarOpen}
+        collapsed={sidebarCollapsed}
+        onClose={() => setSidebarOpen(false)}
+        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onNavigate={handleNavigate}
+        onLogout={handleLogout}
+      />
+
+      <div
+        className={`flex-1 flex flex-col min-w-0 print-container transition-all duration-200 ${
+          sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-64'
+        }`}
+      >
+        <Header
+          activePage={activePage}
+          role={state.school.role}
+          schoolName={state.school.name}
+          tahun={state.adminSettings.tahun || '2026'}
+          onChangeTahun={handleChangeTahun}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+        />
+
+        <main
+          key={activePage}
+          className="flex-1 min-w-0 p-4 sm:p-6 max-w-7xl w-full mx-auto print-container animate-fade-in"
+        >
+          {activePage === 'dashboard' && (
+            <DashboardView
+              state={state}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {activePage === 'sekolah' && (
+            <SekolahView
+              school={state.school}
+              savingDb={savingDb}
+              onSave={handleSaveSchool}
+              onLogoChange={handleSchoolLogoChange}
+              onRoleChange={handleRoleChange}
+            />
+          )}
+
+          {activePage === 'upload' && (
+            <UploadView
+              school={state.school}
+              uploadedFile={state.uploadedFile}
+              existingBenahi={state.benahi}
+              savingDb={savingDb}
+              onParsed={handleParsedRapor}
+              onDeleteFile={handleDeleteUploadedFile}
+              onSaveDb={() => void handleSaveMenuToDatabase('Upload Rapor')}
+              onNavigate={handleNavigate}
+              onError={(msg) => notify(msg, 'error')}
+            />
+          )}
+
+          {activePage === 'analisis' && (
+            <AnalisisView
+              indicators={state.indicators}
+              savingDb={savingDb}
+              onUpdateIndicatorAkar={handleUpdateIndicatorAkar}
+              onOpenKamus={() => setKamusIndOpen(true)}
+              onSaveDb={() => void handleSaveMenuToDatabase('Hasil Analisis')}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {activePage === 'benahi' && (
+            <BenahiView
+              items={state.benahi}
+              indicators={state.indicators}
+              laporanRapor={state.laporanRapor}
+              benahiSaved={Boolean(state.benahiSaved)}
+              savingDb={savingDb}
+              connectedIndicators={connectedBenahiIndicators}
+              kamusArkas={mergedKamusArkas}
+              kamusBarang={mergedKamusBarang}
+              onNavigate={handleNavigate}
+              onSendPriority={handleSendBenahiPriority}
+              onSendAllHighPriority={handleSendAllHighPriorityBenahi}
+              onAdd={() => setAddBenahiOpen(true)}
+              onSaveBenahi={handleSaveBenahi}
+              onUpdate={handleUpdateBenahi}
+              onDelete={handleDeleteBenahi}
+              onOpenKamus={() => setKamusIndOpen(true)}
+            />
+          )}
+
+          {activePage === 'rkjm' && (
+            <RkjmView
+              schoolName={state.school.name}
+              items={state.rkjm}
+              savingDb={savingDb}
+              onNavigate={handleNavigate}
+              onAdd={handleAddRkjm}
+              onUpdate={handleUpdateRkjm}
+              onDelete={handleDeleteRkjm}
+              onSaveDb={() => void handleSaveMenuToDatabase('RKJM')}
+            />
+          )}
+
+          {activePage === 'rkjp' && (
+            <RkjpView
+              tahun={state.adminSettings.tahun || '2026'}
+              school={state.school}
+              items={state.rkjp}
+              savingDb={savingDb}
+              onNavigate={handleNavigate}
+              onAdd={handleAddRkjp}
+              onUpdate={handleUpdateRkjp}
+              onDelete={handleDeleteRkjp}
+              onSaveDb={() => void handleSaveMenuToDatabase('RKJP')}
+            />
+          )}
+
+          {activePage === 'rkt' && (
+            <RktView
+              tahun={state.adminSettings.tahun || '2026'}
+              school={state.school}
+              items={state.rkt}
+              indicators={state.indicators}
+              laporanRapor={state.laporanRapor}
+              kamusArkas={mergedKamusArkas}
+              savingDb={savingDb}
+              onNavigate={handleNavigate}
+              onAdd={handleAddRkt}
+              onUpdate={handleUpdateRkt}
+              onDelete={handleDeleteRkt}
+              onPickArkasCode={(id) => {
+                setArkasPickerTarget({ type: 'rkt', id });
+                setKamusArkasOpen(true);
+              }}
+              onSendToArkas={handleSendRktToArkas}
+              onSaveDb={() => void handleSaveMenuToDatabase('RKT')}
+            />
+          )}
+
+          {activePage === 'arkas' && (
+            <ArkasView
+              tahun={state.adminSettings.tahun || '2026'}
+              school={state.school}
+              items={state.arkas}
+              savingDb={savingDb}
+              onNavigate={handleNavigate}
+              onAdd={handleAddArkas}
+              onSisipUraian={handleSisipUraianArkas}
+              onUpdate={handleUpdateArkas}
+              onDelete={handleDeleteArkas}
+              onOpenKamus={() => {
+                setArkasPickerTarget(null);
+                setKamusArkasOpen(true);
+              }}
+              onPickCode={(id) => {
+                setArkasPickerTarget({ type: 'arkas', id });
+                setKamusArkasOpen(true);
+              }}
+              onOpenKamusBarang={() => {
+                setBarangPickerTarget(null);
+                setKamusBarangOpen(true);
+              }}
+              onPickBarang={(id) => {
+                setBarangPickerTarget(id);
+                setKamusBarangOpen(true);
+              }}
+              onSaveDb={() => void handleSaveMenuToDatabase('ARKAS')}
+            />
+          )}
+
+          {activePage === 'laporan-rapor' && (
+            <LaporanRaporView
+              state={state}
+              savingDb={savingDb}
+              onSaveDb={() => void handleSaveMenuToDatabase('Laporan Rapor')}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {activePage === 'laporan' && (
+            <LaporanView
+              state={state}
+              savingDb={savingDb}
+              onSaveDb={() => void handleSaveMenuToDatabase('Laporan Eksekutif')}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {activePage === 'dokumen' && (
+            <DokumenView
+              state={state}
+              kamusArkas={mergedKamusArkas}
+              savingDb={savingDb}
+              onSaveDb={() => void handleSaveMenuToDatabase('Dokumen PBD')}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {activePage === 'cadangan' && (
+            <CadanganView
+              state={state}
+              savingDb={savingDb}
+              onSaveDb={() => void handleSaveMenuToDatabase('Cadangan & Backup')}
+              onRestoreBackup={handleRestoreBackup}
+              onResetAll={handleResetAll}
+              onNotify={notify}
+            />
+          )}
+
+          {activePage === 'admin-sekolah' && (
+            <AdminSekolahView
+              schools={state.adminSchools}
+              activeNpsn={state.school.npsn}
+              users={state.users || []}
+              savingDb={savingDb}
+              onSaveDb={() => void handleSaveMenuToDatabase('Sekolah Binaan')}
+              onAddModal={() => setAddSchoolOpen(true)}
+              onSwitchSchool={handleSwitchSchool}
+              onDeleteSchool={handleDeleteAdminSchool}
+              onSaveUser={handleSaveUserAccount}
+              onDeleteUser={handleDeleteUserAccount}
+            />
+          )}
+
+          {activePage === 'admin-monitoring' && (
+            <AdminMonitoringView
+              schools={state.adminSchools}
+              savingDb={savingDb}
+              onSaveDb={() => void handleSaveMenuToDatabase('Monitoring PBD')}
+              onSwitchSchool={handleSwitchSchool}
+            />
+          )}
+
+          {activePage === 'admin-pengaturan' && (
+            <AdminPengaturanView
+              settings={state.adminSettings}
+              savingDb={savingDb}
+              onSave={handleSaveAdminSettings}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Modals */}
+      <KamusIndikatorModal open={kamusIndOpen} onClose={() => setKamusIndOpen(false)} />
+
+      <KamusArkasModal
+        open={kamusArkasOpen}
+        tahun={state.adminSettings.tahun || '2026'}
+        items={mergedKamusArkas}
+        customCount={customKamusArkas.length}
+        onClose={() => {
+          setKamusArkasOpen(false);
+          setArkasPickerTarget(null);
+        }}
+        onSelect={arkasPickerTarget ? handleSelectKamusArkas : undefined}
+        onImportExcel={handleImportKamusArkas}
+        onResetCustom={handleResetKamusArkas}
+        onImportError={(msg) => notify(msg, 'error')}
+      />
+
+      <KamusBarangModal
+        open={kamusBarangOpen}
+        tahun={state.adminSettings.tahun || '2026'}
+        items={mergedKamusBarang}
+        customCount={customKamusBarang.length}
+        onClose={() => {
+          setKamusBarangOpen(false);
+          setBarangPickerTarget(null);
+        }}
+        onSelect={barangPickerTarget !== null ? handleSelectKamusBarang : undefined}
+        onImportExcel={handleImportKamusBarang}
+        onResetCustom={handleResetKamusBarang}
+        onImportError={(msg) => notify(msg, 'error')}
+      />
+
+      <AddBenahiModal
+        open={addBenahiOpen}
+        onClose={() => setAddBenahiOpen(false)}
+        onSave={handleAddBenahi}
+      />
+
+      <AddSchoolModal
+        open={addSchoolOpen}
+        onClose={() => setAddSchoolOpen(false)}
+        onSave={handleAddAdminSchool}
+      />
+    </div>
+  );
+}

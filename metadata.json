@@ -1,0 +1,6 @@
+{
+  "name": "ARAPENA - Analisis Rapor Pendidikan",
+  "description": "Aplikasi Analisis Rapor Pendidikan dan Perencanaan Berbasis Data (PBD) terintegrasi RKJM, RKT, ARKAS, Dokumen PBD, dan Supabase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,758 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type {
+  AdminSchool,
+  AppState,
+  AppUserAccount,
+  SchoolWorkspace,
+  SupabaseConfig,
+  SupabaseSyncLog,
+  UserRole,
+} from '../types/arapena';
+import { DEFAULT_BOSP_CONFIG, DEFAULT_STATE } from '../data/dictionaries';
+
+const CONFIG_STORAGE_KEY = 'arapena_supabase_config_v1';
+const LEGACY_URL_KEY = 'arapena_sb_url';
+const LEGACY_KEY_KEY = 'arapena_sb_key';
+
+let cachedClient: SupabaseClient | null = null;
+let cachedSignature = '';
+
+export function getEnvSupabaseConfig(): { url: string; anonKey: string } {
+  const url = String(import.meta.env.VITE_SUPABASE_URL || '').trim();
+  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  return { url, anonKey };
+}
+
+export function loadSupabaseConfig(): SupabaseConfig {
+  const envCfg = getEnvSupabaseConfig();
+  try {
+    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SupabaseConfig>;
+      return {
+        url: (parsed.url || envCfg.url || '').trim(),
+        anonKey: (parsed.anonKey || envCfg.anonKey || '').trim(),
+        autoSync: Boolean(parsed.autoSync),
+        mode: parsed.mode === 'backup' ? 'backup' : 'normalized',
+      };
+    }
+    const legacyUrl = (localStorage.getItem(LEGACY_URL_KEY) || '').trim();
+    const legacyKey = (localStorage.getItem(LEGACY_KEY_KEY) || '').trim();
+    return {
+      url: legacyUrl || envCfg.url,
+      anonKey: legacyKey || envCfg.anonKey,
+      autoSync: Boolean(envCfg.url && envCfg.anonKey),
+      mode: 'normalized',
+    };
+  } catch {
+    return {
+      url: envCfg.url,
+      anonKey: envCfg.anonKey,
+      autoSync: Boolean(envCfg.url && envCfg.anonKey),
+      mode: 'normalized',
+    };
+  }
+}
+
+export function saveSupabaseConfig(config: SupabaseConfig): void {
+  localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+  if (config.url) localStorage.setItem(LEGACY_URL_KEY, config.url);
+  else localStorage.removeItem(LEGACY_URL_KEY);
+  if (config.anonKey) localStorage.setItem(LEGACY_KEY_KEY, config.anonKey);
+  else localStorage.removeItem(LEGACY_KEY_KEY);
+}
+
+export function clearSupabaseConfig(): void {
+  localStorage.removeItem(CONFIG_STORAGE_KEY);
+  localStorage.removeItem(LEGACY_URL_KEY);
+  localStorage.removeItem(LEGACY_KEY_KEY);
+  cachedClient = null;
+  cachedSignature = '';
+}
+
+export function getSupabaseClient(config?: SupabaseConfig): SupabaseClient | null {
+  const cfg = config || loadSupabaseConfig();
+  if (!cfg.url || !cfg.anonKey) return null;
+  const sig = `${cfg.url}::${cfg.anonKey}`;
+  if (cachedClient && cachedSignature === sig) {
+    return cachedClient;
+  }
+  cachedClient = createClient(cfg.url, cfg.anonKey, {
+    auth: {
+      persistSession: false,
+    },
+  });
+  cachedSignature = sig;
+  return cachedClient;
+}
+
+export function isValidSupabaseUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function formatSupabaseError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Terjadi kesalahan pada Supabase.');
+  if (/column .* does not exist/i.test(raw) || /Could not find the .* column/i.test(raw)) {
+    return 'Struktur tabel Supabase masih versi lama. Salin dan jalankan ulang Skrip SQL Multi-Sekolah terbaru di SQL Editor Supabase.';
+  }
+  return raw;
+}
+
+export async function testSupabaseConnection(config: SupabaseConfig): Promise<{
+  ok: boolean;
+  message: string;
+  detectedMode?: 'normalized' | 'backup';
+  hasUsersTable?: boolean;
+}> {
+  if (!isValidSupabaseUrl(config.url)) {
+    return {
+      ok: false,
+      message: 'URL proyek Supabase tidak valid. Gunakan format https://xxxxx.supabase.co',
+    };
+  }
+  if (!config.anonKey.trim()) {
+    return { ok: false, message: 'Anon Public Key Supabase belum diisi.' };
+  }
+  try {
+    const client = getSupabaseClient(config);
+    if (!client) return { ok: false, message: 'Klien Supabase gagal dibuat.' };
+
+    const { error: normErr } = await client.from('arapena_schools').select('npsn').limit(1);
+    if (!normErr) {
+      const { error: userErr } = await client.from('arapena_users_safe').select('id').limit(1);
+      return {
+        ok: true,
+        detectedMode: 'normalized',
+        hasUsersTable: !userErr,
+        message: !userErr
+          ? 'Terhubung ke Supabase Multi-Sekolah (tabel sekolah, workspace, & akun pengguna aktif).'
+          : 'Terhubung ke Supabase (arapena_schools ditemukan). Jalankan skrip SQL terbaru untuk mengaktifkan manajemen akun multi-sekolah.',
+      };
+    }
+
+    const { error: backErr } = await client.from('arapena_backup').select('id').limit(1);
+    if (!backErr) {
+      return {
+        ok: true,
+        detectedMode: 'backup',
+        hasUsersTable: false,
+        message: 'Terhubung ke Supabase (Mode Snapshot arapena_backup ditemukan).',
+      };
+    }
+
+    return {
+      ok: false,
+      message:
+        'Tersambung ke server Supabase, tetapi tabel ARAPENA belum dibuat. Jalankan skrip SQL di bawah pada SQL Editor Supabase.',
+    };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export function computeWorkspaceProgress(ws: {
+  indicators: unknown[];
+  benahi: unknown[];
+  rkjm: unknown[];
+  rkjp?: unknown[];
+  rkt: unknown[];
+  arkas: unknown[];
+}): number {
+  let score = 0;
+  if (ws.indicators.length > 0) score += 30;
+  if (ws.benahi.length > 0) score += 20;
+  if (ws.rkjm.length > 0) score += 15;
+  if (ws.rkt.length > 0 || (ws.rkjp?.length || 0) > 0) score += 15;
+  if (ws.arkas.length > 0) score += 20;
+  return score;
+}
+
+export async function pushStateToSupabase(
+  state: AppState,
+  config: SupabaseConfig,
+  options?: { actorName?: string; action?: string }
+): Promise<{ ok: boolean; message: string; timestamp?: string }> {
+  const client = getSupabaseClient(config);
+  if (!client) {
+    return { ok: false, message: 'Konfigurasi Supabase belum lengkap.' };
+  }
+  const now = new Date().toISOString();
+  const tahunAktif = state.adminSettings?.tahun || '2026';
+
+  try {
+    if (config.mode === 'backup') {
+      const docId = `sekolah_${state.school.npsn || 'default'}`;
+      const { error } = await client.from('arapena_backup').upsert(
+        {
+          id: docId,
+          npsn: state.school.npsn || '',
+          school_name: state.school.name || '',
+          tahun: tahunAktif,
+          payload: { ...state, lastUpdated: now },
+          updated_at: now,
+        },
+        { onConflict: 'id' }
+      );
+      if (error) throw error;
+      return {
+        ok: true,
+        message: `Snapshot sekolah ${state.school.name} (${state.school.npsn}) tersimpan ke arapena_backup.`,
+        timestamp: now,
+      };
+    }
+
+    // Mode Terstruktur (Multi-Sekolah)
+    const activeNpsn = state.school.npsn.trim();
+    const progress = computeWorkspaceProgress(state);
+
+    const schoolRows = [
+      ...(activeNpsn && state.school.name.trim()
+        ? [
+            {
+              npsn: activeNpsn,
+              name: state.school.name.trim(),
+              kec: state.school.kec || '',
+              kab: state.school.kab || '',
+              prov: state.school.prov || '',
+              kepsek: state.school.kepsek || '',
+              nip_kepsek: state.school.nipKepsek || '',
+              komite: state.school.komite || '',
+              akreditasi: state.school.akreditasi || 'B',
+              alamat: state.school.alamat || '',
+              email: state.school.email || '',
+              logo: state.school.logo || null,
+              status: 'Aktif',
+              progress,
+              tahun_aktif: tahunAktif,
+              updated_at: now,
+            },
+          ]
+        : []),
+      ...(state.adminSchools || [])
+        .filter((s) => s.npsn && s.npsn !== activeNpsn)
+        .map((s) => ({
+          npsn: s.npsn,
+          name: s.name,
+          kec: s.kec || '',
+          kab: state.school.kab || '',
+          prov: state.school.prov || '',
+          kepsek: s.kepsek || '',
+          nip_kepsek: '',
+          komite: '',
+          akreditasi: s.akreditasi || 'B',
+          alamat: '',
+          email: '',
+          logo: null as string | null,
+          status: s.status || 'Aktif',
+          progress: s.progress || 0,
+          tahun_aktif: tahunAktif,
+          updated_at: now,
+        })),
+    ];
+
+    if (schoolRows.length > 0) {
+      const { error: schErr } = await client
+        .from('arapena_schools')
+        .upsert(schoolRows, { onConflict: 'npsn' });
+      if (schErr) throw schErr;
+    }
+
+    const wsRows: Array<{
+      npsn: string;
+      tahun: string;
+      indicators: unknown[];
+      laporan_rapor: unknown[];
+      laporan_rapor_meta: unknown;
+      uploaded_file: unknown;
+      benahi: unknown[];
+      benahi_saved: boolean;
+      benahi_saved_at: string | null;
+      rkjm: unknown[];
+      rkjp: unknown[];
+      rkt: unknown[];
+      arkas: unknown[];
+      bosp_config: unknown;
+      updated_at: string;
+    }> =
+      activeNpsn && state.school.name.trim()
+        ? [
+            {
+              npsn: activeNpsn,
+              tahun: tahunAktif,
+              indicators: state.indicators || [],
+              laporan_rapor: state.laporanRapor || [],
+              laporan_rapor_meta: state.laporanRaporMeta || null,
+              uploaded_file: state.uploadedFile || null,
+              benahi: state.benahi || [],
+              benahi_saved: Boolean(state.benahiSaved),
+              benahi_saved_at: state.benahiSavedAt || null,
+              rkjm: state.rkjm || [],
+              rkjp: state.rkjp || [],
+              rkt: state.rkt || [],
+              arkas: state.arkas || [],
+              bosp_config: state.bospConfig || DEFAULT_BOSP_CONFIG,
+              updated_at: now,
+            },
+          ]
+        : [];
+
+    for (const [npsn, ws] of Object.entries(state.schoolDataMap || {})) {
+      if (npsn && npsn !== activeNpsn && schoolRows.some((r) => r.npsn === npsn)) {
+        wsRows.push({
+          npsn,
+          tahun: tahunAktif,
+          indicators: ws.indicators || [],
+          laporan_rapor: ws.laporanRapor || [],
+          laporan_rapor_meta: ws.laporanRaporMeta || null,
+          uploaded_file: ws.uploadedFile || null,
+          benahi: ws.benahi || [],
+          benahi_saved: Boolean(ws.benahiSaved),
+          benahi_saved_at: ws.benahiSavedAt || null,
+          rkjm: ws.rkjm || [],
+          rkjp: ws.rkjp || [],
+          rkt: ws.rkt || [],
+          arkas: ws.arkas || [],
+          bosp_config: ws.bospConfig || DEFAULT_BOSP_CONFIG,
+          updated_at: now,
+        });
+      }
+    }
+
+    if (wsRows.length > 0) {
+      const { error: wsErr } = await client
+        .from('arapena_workspaces')
+        .upsert(wsRows, { onConflict: 'npsn' });
+      if (wsErr) throw wsErr;
+    }
+
+    const { error: setErr } = await client.from('arapena_settings').upsert(
+      {
+        id: 'global',
+        tahun: tahunAktif,
+        instansi: state.adminSettings?.instansi || 'Dinas Pendidikan',
+        pengumuman: state.adminSettings?.pengumuman || '',
+        logo_kabupaten: state.adminSettings?.logoKabupaten || null,
+        updated_at: now,
+      },
+      { onConflict: 'id' }
+    );
+    if (setErr) throw setErr;
+
+    // Catat log sinkronisasi (opsional, jangan gagalkan sinkronisasi bila tabel log belum ada)
+    void client.from('arapena_sync_logs').insert({
+      npsn: activeNpsn,
+      school_name: state.school.name,
+      actor_name: options?.actorName || state.school.role,
+      action: options?.action || 'PUSH',
+      summary: `Progres ${progress}% · ${state.indicators.length} indikator · ${state.rkjp?.length || 0} RKJP · ${state.rkt.length} RKT · ${state.arkas.length} ARKAS`,
+    });
+
+    return {
+      ok: true,
+      message: `Data (${schoolRows.length} sekolah & ruang kerja ${state.school.name}) berhasil disimpan ke Supabase.`,
+      timestamp: now,
+    };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function pullStateFromSupabase(
+  currentState: AppState,
+  config: SupabaseConfig,
+  preferredNpsn?: string
+): Promise<{ ok: boolean; message: string; state?: AppState }> {
+  const client = getSupabaseClient(config);
+  if (!client) {
+    return { ok: false, message: 'Konfigurasi Supabase belum lengkap.' };
+  }
+
+  try {
+    if (config.mode === 'backup') {
+      const targetNpsn = preferredNpsn || currentState.school.npsn || 'default';
+      const docId = `sekolah_${targetNpsn}`;
+      const { data, error } = await client
+        .from('arapena_backup')
+        .select('payload')
+        .eq('id', docId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data?.payload) {
+        return { ok: false, message: `Tidak ada data cadangan ditemukan untuk ID "${docId}".` };
+      }
+      const merged: AppState = {
+        ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+        ...data.payload,
+        school: {
+          ...DEFAULT_STATE.school,
+          ...(data.payload.school || {}),
+          role: currentState.school.role,
+        },
+      };
+      return { ok: true, message: 'Data berhasil dimuat dari arapena_backup Supabase.', state: merged };
+    }
+
+    const [schoolsRes, workspacesRes, settingsRes, usersRes] = await Promise.all([
+      client.from('arapena_schools').select('*').order('name', { ascending: true }),
+      client.from('arapena_workspaces').select('*'),
+      client.from('arapena_settings').select('*').eq('id', 'global').maybeSingle(),
+      client.from('arapena_users_safe').select('*').order('created_at', { ascending: true }),
+    ]);
+
+    if (schoolsRes.error) throw schoolsRes.error;
+    if (workspacesRes.error) throw workspacesRes.error;
+    if (settingsRes.error) throw settingsRes.error;
+
+    const schoolsData = schoolsRes.data || [];
+    const workspacesData = workspacesRes.data || [];
+
+    if (!schoolsData.length && !workspacesData.length) {
+      return { ok: false, message: 'Database Supabase masih kosong. Simpan/Kirim data terlebih dahulu.' };
+    }
+
+    const adminSchools: AdminSchool[] = schoolsData.map((row) => ({
+      npsn: row.npsn,
+      name: row.name,
+      kec: row.kec || '',
+      kepsek: row.kepsek || '',
+      akreditasi: (row.akreditasi === 'A' || row.akreditasi === 'C' ? row.akreditasi : 'B') as
+        | 'A'
+        | 'B'
+        | 'C',
+      status: row.status || 'Aktif',
+      progress: Number(row.progress) || 0,
+      updatedAt: row.updated_at,
+    }));
+
+    const schoolDataMap: Record<string, SchoolWorkspace> = {};
+    for (const row of workspacesData) {
+      const r = row as Record<string, unknown>;
+      schoolDataMap[String(row.npsn)] = {
+        indicators: Array.isArray(row.indicators) ? row.indicators : [],
+        laporanRapor: Array.isArray(r.laporan_rapor)
+          ? (r.laporan_rapor as SchoolWorkspace['laporanRapor'])
+          : undefined,
+        laporanRaporMeta:
+          (r.laporan_rapor_meta as SchoolWorkspace['laporanRaporMeta']) || undefined,
+        uploadedFile: (r.uploaded_file as SchoolWorkspace['uploadedFile']) || undefined,
+        benahi: Array.isArray(row.benahi) ? row.benahi : [],
+        benahiSaved: Boolean(r.benahi_saved),
+        benahiSavedAt: typeof r.benahi_saved_at === 'string' ? r.benahi_saved_at : undefined,
+        rkjm: Array.isArray(row.rkjm) ? row.rkjm : [],
+        rkjp: Array.isArray(r.rkjp) ? (r.rkjp as SchoolWorkspace['rkjp']) : [],
+        rkt: Array.isArray(row.rkt) ? row.rkt : [],
+        arkas: Array.isArray(row.arkas) ? row.arkas : [],
+        bospConfig:
+          (r.bosp_config as SchoolWorkspace['bospConfig']) || DEFAULT_BOSP_CONFIG,
+        updatedAt: row.updated_at,
+      };
+    }
+
+    const desiredNpsn = preferredNpsn || currentState.school.npsn;
+    const activeNpsn =
+      schoolsData.find((s) => s.npsn === desiredNpsn)?.npsn ||
+      schoolsData[0]?.npsn ||
+      desiredNpsn;
+    const activeSchoolRow = schoolsData.find((s) => s.npsn === activeNpsn) as
+      | (Record<string, unknown> & {
+          npsn: string;
+          name: string;
+          kec?: string;
+          kab?: string;
+          prov?: string;
+          kepsek?: string;
+          nip_kepsek?: string;
+          komite?: string;
+          akreditasi?: string;
+        })
+      | undefined;
+
+    const activeWs = schoolDataMap[activeNpsn] || {
+      indicators: [],
+      laporanRapor: undefined,
+      laporanRaporMeta: undefined,
+      uploadedFile: undefined,
+      benahi: [],
+      benahiSaved: false,
+      benahiSavedAt: undefined,
+      rkjm: [],
+      rkjp: [],
+      rkt: [],
+      arkas: [],
+      bospConfig: DEFAULT_BOSP_CONFIG,
+    };
+
+    const users: AppUserAccount[] = !usersRes.error && Array.isArray(usersRes.data)
+      ? usersRes.data.map((u: Record<string, unknown>) => ({
+          id: String(u.id || ''),
+          username: String(u.username || ''),
+          nama: String(u.nama || ''),
+          role: (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
+            ? u.role
+            : 'Operator Sekolah') as UserRole,
+          npsn: String(u.npsn || ''),
+          email: String(u.email || ''),
+          aktif: u.aktif !== false,
+          lastLoginAt: typeof u.last_login_at === 'string' ? u.last_login_at : undefined,
+          updatedAt: typeof u.updated_at === 'string' ? u.updated_at : undefined,
+        }))
+      : currentState.users || [];
+
+    const merged: AppState = {
+      ...currentState,
+      school: activeSchoolRow
+        ? {
+            name: activeSchoolRow.name,
+            npsn: activeSchoolRow.npsn,
+            kec: activeSchoolRow.kec || '',
+            kab: activeSchoolRow.kab || currentState.school.kab,
+            prov: activeSchoolRow.prov || currentState.school.prov,
+            kepsek: activeSchoolRow.kepsek || '',
+            nipKepsek: activeSchoolRow.nip_kepsek || '',
+            komite: activeSchoolRow.komite || '',
+            alamat: typeof activeSchoolRow.alamat === 'string' ? activeSchoolRow.alamat : currentState.school.alamat || '',
+            email: typeof activeSchoolRow.email === 'string' ? activeSchoolRow.email : currentState.school.email || '',
+            logo: typeof activeSchoolRow.logo === 'string' && activeSchoolRow.logo ? activeSchoolRow.logo : undefined,
+            akreditasi: (activeSchoolRow.akreditasi === 'A' || activeSchoolRow.akreditasi === 'C'
+              ? activeSchoolRow.akreditasi
+              : 'B') as 'A' | 'B' | 'C',
+            role: currentState.school.role,
+          }
+        : currentState.school,
+      indicators: activeWs.indicators,
+      laporanRapor: activeWs.laporanRapor,
+      laporanRaporMeta: activeWs.laporanRaporMeta,
+      uploadedFile: activeWs.uploadedFile,
+      benahi: activeWs.benahi,
+      benahiSaved: Boolean(activeWs.benahiSaved),
+      benahiSavedAt: activeWs.benahiSavedAt,
+      rkjm: activeWs.rkjm,
+      rkjp: activeWs.rkjp || [],
+      rkt: activeWs.rkt,
+      arkas: activeWs.arkas,
+      bospConfig: activeWs.bospConfig || DEFAULT_BOSP_CONFIG,
+      adminSchools,
+      schoolDataMap,
+      users,
+      adminSettings: settingsRes.data
+        ? {
+            tahun: settingsRes.data.tahun || '2026',
+            instansi: settingsRes.data.instansi || 'Dinas Pendidikan',
+            pengumuman: settingsRes.data.pengumuman || '',
+            logoKabupaten:
+              typeof settingsRes.data.logo_kabupaten === 'string' &&
+              settingsRes.data.logo_kabupaten
+                ? settingsRes.data.logo_kabupaten
+                : undefined,
+          }
+        : currentState.adminSettings,
+      lastUpdated: new Date().toISOString(),
+    };
+
+    return {
+      ok: true,
+      message: `Data (${adminSchools.length} sekolah) berhasil dimuat dari Supabase.`,
+      state: merged,
+    };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function deleteSchoolFromSupabase(
+  npsn: string,
+  config: SupabaseConfig
+): Promise<{ ok: boolean; message: string }> {
+  const client = getSupabaseClient(config);
+  if (!client || !npsn) return { ok: false, message: 'Klien Supabase tidak aktif.' };
+  try {
+    const { error } = await client.from('arapena_schools').delete().eq('npsn', npsn);
+    if (error) throw error;
+    return { ok: true, message: `Sekolah NPSN ${npsn} dihapus dari Supabase.` };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function authenticateWithSupabase(
+  identifier: string,
+  password: string,
+  config: SupabaseConfig
+): Promise<{
+  handled: boolean;
+  ok: boolean;
+  message?: string;
+  user?: AppUserAccount;
+}> {
+  const client = getSupabaseClient(config);
+  if (!client) return { handled: false, ok: false };
+  try {
+    const { data, error } = await client.rpc('arapena_verify_login', {
+      p_identifier: identifier,
+      p_password: password,
+    });
+    if (error) {
+      // Jika fungsi RPC belum dibuat di SQL Editor, izinkan fallback ke login lokal
+      return { handled: false, ok: false };
+    }
+    const res = data as { ok?: boolean; message?: string; user?: Record<string, unknown> } | null;
+    if (!res) return { handled: false, ok: false };
+    if (!res.ok) {
+      return { handled: true, ok: false, message: res.message || 'Username atau kata sandi salah.' };
+    }
+    const u = res.user || {};
+    return {
+      handled: true,
+      ok: true,
+      message: res.message || 'Login berhasil.',
+      user: {
+        id: String(u.id || ''),
+        username: String(u.username || ''),
+        nama: String(u.nama || ''),
+        role: (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
+          ? u.role
+          : 'Operator Sekolah') as UserRole,
+        npsn: String(u.npsn || ''),
+        email: String(u.email || ''),
+        aktif: u.aktif !== false,
+      },
+    };
+  } catch {
+    return { handled: false, ok: false };
+  }
+}
+
+export async function listSupabaseUsers(config: SupabaseConfig): Promise<AppUserAccount[]> {
+  const client = getSupabaseClient(config);
+  if (!client) return [];
+  try {
+    const { data, error } = await client
+      .from('arapena_users_safe')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (error || !Array.isArray(data)) return [];
+    return data.map((u: Record<string, unknown>) => ({
+      id: String(u.id || ''),
+      username: String(u.username || ''),
+      nama: String(u.nama || ''),
+      role: (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
+        ? u.role
+        : 'Operator Sekolah') as UserRole,
+      npsn: String(u.npsn || ''),
+      email: String(u.email || ''),
+      aktif: u.aktif !== false,
+      lastLoginAt: typeof u.last_login_at === 'string' ? u.last_login_at : undefined,
+      updatedAt: typeof u.updated_at === 'string' ? u.updated_at : undefined,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveSupabaseUser(
+  payload: {
+    id?: string;
+    username: string;
+    nama: string;
+    role: UserRole;
+    npsn?: string;
+    email?: string;
+    password?: string;
+    aktif: boolean;
+  },
+  config: SupabaseConfig
+): Promise<{ ok: boolean; id?: string; message: string }> {
+  const client = getSupabaseClient(config);
+  if (!client) return { ok: false, message: 'Supabase belum terhubung.' };
+  try {
+    const isUuid =
+      payload.id &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id);
+    const { data, error } = await client.rpc('arapena_save_user', {
+      p_id: isUuid ? payload.id : null,
+      p_username: payload.username.trim(),
+      p_nama: payload.nama.trim(),
+      p_role: payload.role,
+      p_npsn: payload.role === 'Admin Dinas' ? null : (payload.npsn || '').trim() || null,
+      p_email: (payload.email || '').trim(),
+      p_password: payload.password || '',
+      p_aktif: payload.aktif,
+    });
+    if (error) throw error;
+    const res = data as { ok?: boolean; id?: string; message?: string } | null;
+    if (!res?.ok) {
+      return { ok: false, message: res?.message || 'Gagal menyimpan akun pengguna.' };
+    }
+    return {
+      ok: true,
+      id: res.id,
+      message: res.message || 'Akun pengguna berhasil disimpan ke Supabase.',
+    };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function deleteSupabaseUser(
+  id: string,
+  config: SupabaseConfig
+): Promise<{ ok: boolean; message: string }> {
+  const client = getSupabaseClient(config);
+  if (!client) return { ok: false, message: 'Supabase belum terhubung.' };
+  try {
+    const { error } = await client.rpc('arapena_delete_user', { p_id: id });
+    if (error) throw error;
+    return { ok: true, message: 'Akun pengguna dihapus dari Supabase.' };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function listSupabaseSyncLogs(
+  config: SupabaseConfig
+): Promise<SupabaseSyncLog[]> {
+  const client = getSupabaseClient(config);
+  if (!client) return [];
+  try {
+    const { data, error } = await client
+      .from('arapena_sync_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row: Record<string, unknown>) => ({
+      id: Number(row.id) || 0,
+      npsn: String(row.npsn || ''),
+      schoolName: String(row.school_name || ''),
+      actorName: String(row.actor_name || ''),
+      action: String(row.action || 'SYNC'),
+      summary: String(row.summary || ''),
+      createdAt: String(row.created_at || ''),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function listSupabaseBackups(config: SupabaseConfig): Promise<
+  Array<{ id: string; updated_at?: string }>
+> {
+  const client = getSupabaseClient(config);
+  if (!client) return [];
+  try {
+    const { data, error } = await client
+      .from('arapena_backup')
+      .select('id, updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(20);
+    if (error) return [];
+    return data || [];
+  } catch {
+    return [];
+  }
+}
