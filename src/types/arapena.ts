@@ -182,6 +182,7 @@ export interface AdminSchool {
   akreditasi: 'A' | 'B' | 'C';
   status: string;
   progress: number;
+  logo?: string;
   updatedAt?: string;
 }
 
@@ -210,6 +211,7 @@ export interface SchoolWorkspace {
   rkt: RktItem[];
   arkas: ArkasItem[];
   bospConfig?: BospConfig;
+  logo?: string;
   updatedAt?: string;
 }
 

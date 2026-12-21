@@ -63,6 +63,7 @@ import {
   expandBenahiToRktRows,
 } from './utils/rktGenerator';
 import { buildStructuredBenahiPlan } from './utils/pbdRecommendations';
+import { updateWebFavicon } from './utils/favicon';
 import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -298,6 +299,7 @@ function withUpdatedProgress(state: AppState): AppState {
               kepsek: state.school.kepsek,
               akreditasi: state.school.akreditasi,
               progress,
+              logo: state.school.logo || s.logo,
             }
           : s
       )
@@ -311,6 +313,7 @@ function withUpdatedProgress(state: AppState): AppState {
           akreditasi: state.school.akreditasi,
           status: 'Aktif',
           progress,
+          logo: state.school.logo,
         },
       ];
 
@@ -332,6 +335,7 @@ function withUpdatedProgress(state: AppState): AppState {
         rkt: state.rkt,
         arkas: state.arkas,
         bospConfig: state.bospConfig || DEFAULT_BOSP_CONFIG,
+        logo: state.school.logo,
         updatedAt: new Date().toISOString(),
       },
     },
@@ -383,7 +387,7 @@ export default function App() {
       setToasts((prev) => [...prev, { id, message, type }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3500);
+      }, type === 'error' ? 6000 : 3500);
     },
     []
   );
@@ -396,6 +400,16 @@ export default function App() {
       // Ignore quota errors
     }
   }, [state]);
+
+  // Sinkronisasi favicon browser web sesuai dengan logo aktif di sidebar masing-masing
+  useEffect(() => {
+    const activeLogo =
+      state.school.logo ||
+      state.adminSettings?.logoSidebar ||
+      state.adminSettings?.logoKabupaten ||
+      '/assets/aistudio/image_fcb86d55.png';
+    updateWebFavicon(activeLogo);
+  }, [state.school.logo, state.adminSettings?.logoSidebar, state.adminSettings?.logoKabupaten]);
 
   // Cek koneksi latar belakang Supabase bila dikonfigurasi di env/kodingan
   useEffect(() => {
@@ -629,6 +643,7 @@ export default function App() {
             kepsek: targetSchool.kepsek,
             akreditasi: targetSchool.akreditasi,
             role,
+            logo: ws?.logo || targetSchool.logo,
           },
           indicators: ws?.indicators || [],
           laporanRapor: ws?.laporanRapor,
@@ -649,7 +664,13 @@ export default function App() {
         school: {
           ...prev.school,
           role,
-          ...(targetSchool ? { name: targetSchool.name, npsn: targetSchool.npsn } : {}),
+          ...(targetSchool
+            ? {
+                name: targetSchool.name,
+                npsn: targetSchool.npsn,
+                logo: ws?.logo || targetSchool.logo || prev.school.logo,
+              }
+            : {}),
         },
       };
     });
@@ -682,17 +703,30 @@ export default function App() {
         const res = await pushStateToSupabase(computedState, sbConfig);
         if (res.ok) {
           setSbConnected(true);
-          notify(`Data sudah tersimpan. Data ${menuLabel} berhasil disinkronkan ke database Supabase & lokal.`, 'success');
+          notify(`Data ${menuLabel} berhasil disimpan ke database Supabase.`, 'success');
         } else {
-          notify(`Data sudah tersimpan. Data ${menuLabel} tersimpan aman di perangkat lokal.`, 'success');
+          setSbConnected(false);
+          notify(
+            `Gagal menyimpan ${menuLabel} ke database Supabase (${res.message}). Data saat ini hanya tersimpan di perangkat lokal.`,
+            'error'
+          );
         }
-      } catch {
-        notify(`Data sudah tersimpan. Data ${menuLabel} tersimpan aman di perangkat lokal.`, 'success');
+      } catch (err) {
+        setSbConnected(false);
+        const errMsg = err instanceof Error ? err.message : 'Terjadi kesalahan koneksi.';
+        notify(
+          `Gagal menyimpan ${menuLabel} ke database Supabase (${errMsg}). Data saat ini hanya tersimpan di perangkat lokal.`,
+          'error'
+        );
       } finally {
         setSavingDb(false);
       }
     } else {
-      notify(`Data sudah tersimpan. Data ${menuLabel} berhasil disimpan di perangkat lokal.`, 'success');
+      setSbConnected(false);
+      notify(
+        `Gagal menyimpan ${menuLabel} ke database: Koneksi Supabase belum dikonfigurasi. Data saat ini hanya tersimpan di perangkat lokal.`,
+        'error'
+      );
     }
   };
 
@@ -713,7 +747,20 @@ export default function App() {
 
   // School handlers
   const handleSaveSchool = (updated: SchoolProfile) => {
-    const nextState = { ...state, school: updated };
+    const npsn = updated.npsn;
+    const updatedAdminSchools = state.adminSchools.map((s) =>
+      s.npsn === npsn
+        ? {
+            ...s,
+            name: updated.name,
+            kec: updated.kec,
+            kepsek: updated.kepsek,
+            akreditasi: updated.akreditasi,
+            logo: updated.logo,
+          }
+        : s
+    );
+    const nextState = { ...state, adminSchools: updatedAdminSchools, school: updated };
     void handleSaveMenuToDatabase('Profil Sekolah', nextState);
   };
 
@@ -723,10 +770,17 @@ export default function App() {
   };
 
   const handleSchoolLogoChange = (logo: string | undefined) => {
-    updateState((prev) => ({
-      ...prev,
-      school: { ...prev.school, logo },
-    }));
+    updateState((prev) => {
+      const npsn = prev.school.npsn;
+      const updatedAdminSchools = prev.adminSchools.map((s) =>
+        s.npsn === npsn ? { ...s, logo } : s
+      );
+      return {
+        ...prev,
+        adminSchools: updatedAdminSchools,
+        school: { ...prev.school, logo },
+      };
+    });
     notify(
       logo
         ? 'Logo sekolah berhasil diperbarui.'
@@ -1600,6 +1654,7 @@ export default function App() {
           rkt: prev.rkt,
           arkas: prev.arkas,
           bospConfig: prev.bospConfig || DEFAULT_BOSP_CONFIG,
+          logo: prev.school.logo,
           updatedAt: new Date().toISOString(),
         },
       };
@@ -1616,6 +1671,7 @@ export default function App() {
         rkt: [],
         arkas: [],
         bospConfig: DEFAULT_BOSP_CONFIG,
+        logo: target.logo,
       };
       return {
         ...prev,
@@ -1626,6 +1682,7 @@ export default function App() {
           kec: target.kec,
           kepsek: target.kepsek,
           akreditasi: target.akreditasi,
+          logo: ws.logo || target.logo,
         },
         indicators: ws.indicators,
         laporanRapor: ws.laporanRapor,
@@ -1684,7 +1741,7 @@ export default function App() {
         return false;
       }
       await handleRefreshUsers();
-      notify('Akun pengguna berhasil disimpan.', 'success');
+      notify('Akun pengguna berhasil disimpan ke database Supabase.', 'success');
       return true;
     }
 
@@ -1706,7 +1763,10 @@ export default function App() {
         : [...list, nextUser];
       return { ...prev, users: updated };
     });
-    notify('Akun pengguna berhasil disimpan.', 'success');
+    notify(
+      'Gagal menyimpan akun ke database Supabase: koneksi database belum aktif. Akun saat ini hanya tersimpan di perangkat lokal.',
+      'error'
+    );
     return true;
   };
 

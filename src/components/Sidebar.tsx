@@ -78,7 +78,7 @@ export function Sidebar({
     : MAIN_NAV.filter((item) => allowed.includes(item.id));
 
   const hasCustomSchoolLogo = Boolean(school.logo);
-  const activeLogo = school.logo || adminSettings?.logoSidebar;
+  const activeLogo = school.logo || adminSettings?.logoSidebar || adminSettings?.logoKabupaten;
 
   return (
     <>
