@@ -173,7 +173,7 @@ export function LaporanView({ state, savingDb = false, onSaveDb, onNavigate }: L
         )}
 
         {reportType === 'indikator' && (
-          <div className="border border-slate-200 rounded-xl overflow-auto max-h-[68vh] print-table-wrap">
+          <div className="border border-slate-200 rounded-xl overflow-x-auto md:overflow-auto md:max-h-[68vh] print-table-wrap">
             <table className="w-full min-w-[750px] table-fixed text-xs border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
@@ -242,7 +242,7 @@ export function LaporanView({ state, savingDb = false, onSaveDb, onNavigate }: L
         )}
 
         {reportType === 'benahi' && (
-          <div className="border border-slate-200 rounded-xl overflow-auto max-h-[68vh] print-table-wrap">
+          <div className="border border-slate-200 rounded-xl overflow-x-auto md:overflow-auto md:max-h-[68vh] print-table-wrap">
             <table className="w-full min-w-[800px] table-fixed text-xs border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
@@ -315,7 +315,7 @@ export function LaporanView({ state, savingDb = false, onSaveDb, onNavigate }: L
         )}
 
         {reportType === 'arkas' && (
-          <div className="border border-slate-200 rounded-xl overflow-auto max-h-[68vh] print-table-wrap">
+          <div className="border border-slate-200 rounded-xl overflow-x-auto md:overflow-auto md:max-h-[68vh] print-table-wrap">
             <table className="w-full min-w-[850px] table-fixed text-xs border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>

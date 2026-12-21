@@ -761,7 +761,7 @@ export function LaporanRaporView({
           </p>
         </div>
 
-        <div className="overflow-auto max-h-[70vh] print-table-wrap">
+        <div className="overflow-x-auto md:overflow-auto md:max-h-[70vh] print-table-wrap">
           <table className="w-full min-w-[880px] table-fixed text-xs border-collapse">
             <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[inset_0_-1px_0_#e2e8f0]">
               <tr>

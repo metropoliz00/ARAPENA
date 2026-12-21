@@ -44,7 +44,7 @@ export function KamusIndikatorModal({ open, onClose }: KamusIndikatorModalProps)
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden animate-fade-in">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88dvh] flex flex-col overflow-hidden animate-fade-in">
         <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <BookOpen className="w-5 h-5 text-brand-700 shrink-0" />
@@ -180,7 +180,7 @@ export function KamusArkasModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden animate-fade-in">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88dvh] flex flex-col overflow-hidden animate-fade-in">
         <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <FileSpreadsheet className="w-5 h-5 text-brand-700 shrink-0" />
@@ -386,7 +386,7 @@ export function KamusBarangModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden animate-fade-in">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88dvh] flex flex-col overflow-hidden animate-fade-in">
         <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <FileSpreadsheet className="w-5 h-5 text-brand-700 shrink-0" />
@@ -607,7 +607,7 @@ export function AddBenahiModal({ open, onClose, onSave }: AddBenahiModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 animate-fade-in">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 animate-fade-in">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-slate-900">Tambah Program Benahi</h3>
           <button
@@ -760,7 +760,7 @@ export function AddSchoolModal({ open, onClose, onSave }: AddSchoolModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 animate-fade-in">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 animate-fade-in">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-slate-900">Tambah Sekolah Binaan</h3>
           <button

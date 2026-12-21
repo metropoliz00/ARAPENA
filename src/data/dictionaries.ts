@@ -745,6 +745,12 @@ BEGIN
 END;
 $$;
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_schools TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_workspaces TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_settings TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_backup TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_sync_logs TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 GRANT SELECT ON public.arapena_users_safe TO anon, authenticated;
 GRANT SELECT ON public.v_monitoring_sekolah TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.arapena_verify_login(TEXT, TEXT) TO anon, authenticated;

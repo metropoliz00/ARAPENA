@@ -9,7 +9,7 @@ interface ToastContainerProps {
 export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   if (!toasts.length) return null;
   return (
-    <div className="fixed top-3 left-3 right-3 sm:top-4 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:w-full sm:max-w-sm no-print">
+    <div className="fixed top-3 left-3 right-3 sm:top-4 sm:left-auto sm:right-4 z-[80] flex flex-col gap-2 sm:w-full sm:max-w-sm no-print">
       {toasts.map((t) => {
         const cls =
           t.type === 'success'

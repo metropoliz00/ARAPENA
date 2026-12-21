@@ -39,6 +39,7 @@ import {
   loadSupabaseConfig,
   pullStateFromSupabase,
   pushStateToSupabase,
+  registerSchoolAndUserInSupabase,
   saveReferensiToSupabase,
   saveSupabaseConfig,
   saveSupabaseUser,
@@ -493,14 +494,14 @@ export default function App() {
     setState((prev) => withUpdatedProgress(updater(prev)));
   }, []);
 
-  const handleRegister = (payload: {
+  const handleRegister = async (payload: {
     namaSekolah: string;
     npsn: string;
     role: UserRole;
     username: string;
     password: string;
     confirmPassword: string;
-  }): boolean => {
+  }): Promise<{ ok: boolean; message?: string; savedToDb?: boolean }> => {
     const { namaSekolah, npsn, role, username, password, confirmPassword } = payload;
     const cleanNama = namaSekolah.trim();
     const cleanNpsn = npsn.trim();
@@ -508,35 +509,76 @@ export default function App() {
     const targetRole: UserRole = role || 'Operator Sekolah';
 
     if (!cleanNama || !cleanNpsn || !cleanUsername || !password || !confirmPassword) {
-      notify('Pendaftaran Gagal: Mohon lengkapi seluruh kolom formulir pendaftaran.', 'error');
-      return false;
+      const msg = 'Mohon lengkapi seluruh kolom formulir pendaftaran.';
+      notify(`Pendaftaran Gagal: ${msg}`, 'error');
+      return { ok: false, message: msg };
+    }
+    if (password.length < 4) {
+      const msg = 'Kata sandi minimal 4 karakter.';
+      notify(`Pendaftaran Gagal: ${msg}`, 'error');
+      return { ok: false, message: msg };
     }
     if (password !== confirmPassword) {
-      notify('Pendaftaran Gagal: Kata sandi dan konfirmasi kata sandi tidak cocok.', 'error');
-      return false;
+      const msg = 'Kata sandi dan konfirmasi kata sandi tidak cocok.';
+      notify(`Pendaftaran Gagal: ${msg}`, 'error');
+      return { ok: false, message: msg };
     }
 
-    const lowerUsername = cleanUsername.toLowerCase();
-    const existingUsername = (state.users || []).find(
-      (u) => u.username.toLowerCase() === lowerUsername
-    );
-    if (existingUsername) {
-      notify(`Pendaftaran Gagal: Username "${cleanUsername}" sudah digunakan. Silakan pilih username lain.`, 'error');
-      return false;
-    }
+    let savedToDb = false;
+    let dbErrorMsg = '';
+    let createdUserId = `usr_${Date.now()}`;
 
-    const existingRoleForSchool = (state.users || []).find(
-      (u) => u.npsn === cleanNpsn && u.role === targetRole
-    );
-    if (existingRoleForSchool) {
-      notify(`Pendaftaran Gagal: Akun dengan peran ${targetRole} untuk NPSN ${cleanNpsn} sudah terdaftar.`, 'error');
-      return false;
+    if (sbConfig.url && sbConfig.anonKey) {
+      const sbRes = await registerSchoolAndUserInSupabase(
+        {
+          namaSekolah: cleanNama,
+          npsn: cleanNpsn,
+          role: targetRole,
+          username: cleanUsername,
+          password,
+          tahunAktif: state.adminSettings.tahun || '2026',
+        },
+        sbConfig
+      );
+      if (sbRes.ok) {
+        savedToDb = true;
+        setSbConnected(true);
+        if (sbRes.id) createdUserId = sbRes.id;
+      } else if (sbRes.duplicate) {
+        notify(`Pendaftaran Gagal: ${sbRes.message}`, 'error');
+        return { ok: false, message: sbRes.message };
+      } else {
+        setSbConnected(false);
+        dbErrorMsg = sbRes.message;
+      }
+    } else {
+      const lowerUsername = cleanUsername.toLowerCase();
+      const existingUsername = (state.users || []).find(
+        (u) => u.username.toLowerCase() === lowerUsername
+      );
+      if (existingUsername) {
+        const msg = `Username "${cleanUsername}" sudah digunakan. Silakan pilih username lain.`;
+        notify(`Pendaftaran Gagal: ${msg}`, 'error');
+        return { ok: false, message: msg };
+      }
+
+      const existingRoleForSchool = (state.users || []).find(
+        (u) => u.npsn === cleanNpsn && u.role === targetRole
+      );
+      if (existingRoleForSchool) {
+        const msg = `Akun dengan peran ${targetRole} untuk NPSN ${cleanNpsn} sudah terdaftar.`;
+        notify(`Pendaftaran Gagal: ${msg}`, 'error');
+        return { ok: false, message: msg };
+      }
     }
 
     const newUser: AppUserAccount = {
-      id: `usr_${Date.now()}`,
+      id: createdUserId,
       username: cleanUsername,
-      nama: targetRole === 'Kepala Sekolah' ? `Kepala Sekolah - ${cleanNama}` : `Operator - ${cleanNama}`,
+      nama:
+        targetRole === 'Kepala Sekolah'
+          ? `Kepala Sekolah - ${cleanNama}`
+          : `Operator - ${cleanNama}`,
       role: targetRole,
       npsn: cleanNpsn,
       aktif: true,
@@ -545,35 +587,49 @@ export default function App() {
 
     const existingSchool = state.adminSchools.find((s) => s.npsn === cleanNpsn);
     const updatedAdminSchools: AdminSchool[] = existingSchool
-      ? state.adminSchools.map((s) => (s.npsn === cleanNpsn ? { ...s, name: s.name || cleanNama } : s))
+      ? state.adminSchools.map((s) =>
+          s.npsn === cleanNpsn ? { ...s, name: s.name || cleanNama } : s
+        )
       : [
           ...state.adminSchools,
           {
             name: cleanNama,
             npsn: cleanNpsn,
             kec: '',
-            kepsek: targetRole === 'Kepala Sekolah' ? cleanNama : '',
+            kepsek: '',
             akreditasi: 'B',
             status: 'Aktif',
             progress: 0,
           },
         ];
 
-    setState((prev) => ({
-      ...prev,
-      users: [...(prev.users || []), newUser],
-      adminSchools: updatedAdminSchools,
-    }));
+    const lowerUser = cleanUsername.toLowerCase();
+    setState((prev) => {
+      const filteredUsers = (prev.users || []).filter(
+        (u) =>
+          u.username.toLowerCase() !== lowerUser &&
+          !(u.npsn === cleanNpsn && u.role === targetRole)
+      );
+      return {
+        ...prev,
+        users: [...filteredUsers, newUser],
+        adminSchools: updatedAdminSchools,
+      };
+    });
 
-    if (sbConfig.url && sbConfig.anonKey && sbConnected) {
-      void saveSupabaseUser({ ...newUser, password }, sbConfig);
+    if (savedToDb) {
+      notify(
+        `Pendaftaran berhasil! Akun ${targetRole} (${cleanUsername}) tersimpan di database Supabase.`,
+        'success'
+      );
+      return { ok: true, savedToDb: true };
     }
 
-    notify(
-      `Pendaftaran Berhasil! Akun ${targetRole} (${cleanUsername}) untuk ${cleanNama} telah terdaftar. Silakan masuk.`,
-      'success'
-    );
-    return true;
+    const fallbackMsg = dbErrorMsg
+      ? `Akun tersimpan sementara di perangkat lokal karena gagal menyimpan ke database Supabase (${dbErrorMsg}).`
+      : 'Akun tersimpan sementara di perangkat lokal karena koneksi database Supabase belum dikonfigurasi.';
+    notify(fallbackMsg, 'error');
+    return { ok: true, savedToDb: false, message: fallbackMsg };
   };
 
   const handleLogin = async (username: string, password: string, selectedRole?: UserRole) => {
@@ -590,7 +646,14 @@ export default function App() {
       const authRes = await authenticateWithSupabase(username, password, sbConfig);
       if (authRes.handled) {
         if (!authRes.ok || !authRes.user) {
-          notify(authRes.message || 'Username atau kata sandi salah.', 'error');
+          const msg = authRes.message || 'Username atau kata sandi salah.';
+          const isNotFound = /tidak ditemukan/i.test(msg);
+          notify(
+            isNotFound
+              ? 'Akun belum terdaftar di database Supabase. Silakan daftar melalui menu "Daftar Sekolah Baru" agar akun tersimpan ke database.'
+              : msg,
+            'error'
+          );
           return;
         }
         role = authRes.user.role;
@@ -2035,7 +2098,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900 print-block-root">
+    <div className="min-h-dvh flex bg-slate-50 text-slate-900 overflow-x-clip print-block-root">
       <PrintPageStyle schoolName={state.school.name} />
       <ToastContainer
         toasts={toasts}
@@ -2071,7 +2134,7 @@ export default function App() {
 
         <main
           key={activePage}
-          className="flex-1 min-w-0 p-4 sm:p-6 max-w-7xl w-full mx-auto print-container animate-fade-in"
+          className="flex-1 min-w-0 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-10 max-w-7xl w-full mx-auto print-container animate-fade-in"
         >
           {activePage === 'dashboard' && (
             <DashboardView

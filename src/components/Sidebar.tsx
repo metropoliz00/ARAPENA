@@ -92,7 +92,7 @@ export function Sidebar({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 sidebar-surface text-brand-100 transform transition-all duration-200 ease-out flex flex-col no-print ${
+        className={`fixed top-0 left-0 z-50 h-dvh max-h-dvh sidebar-surface text-brand-100 transform transition-all duration-200 ease-out flex flex-col no-print ${
           collapsed ? 'lg:w-20' : 'lg:w-64'
         } w-64 ${open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
@@ -133,7 +133,7 @@ export function Sidebar({
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1 text-sm font-medium">
+        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 px-3 space-y-1 text-sm font-medium">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activePage === item.id;
@@ -168,7 +168,7 @@ export function Sidebar({
           })}
         </nav>
 
-        <div className="p-3 border-t border-white/10 space-y-2.5">
+        <div className="p-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-white/10 space-y-2.5 shrink-0">
           {!collapsed && (
             <div className="px-3 py-2.5 rounded-lg bg-white/6 border border-white/10">
               <p className="text-xs font-semibold text-white truncate">

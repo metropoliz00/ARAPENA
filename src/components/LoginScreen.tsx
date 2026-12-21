@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import type { UserRole } from '../types/arapena';
 import { BrandMark } from './BrandMark';
+
+type RegisterResult = boolean | { ok: boolean; message?: string; savedToDb?: boolean };
 
 interface LoginScreenProps {
   schoolLogo?: string;
@@ -14,7 +16,7 @@ interface LoginScreenProps {
     username: string;
     password: string;
     confirmPassword: string;
-  }) => boolean | Promise<boolean>;
+  }) => RegisterResult | Promise<RegisterResult>;
 }
 
 export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: LoginScreenProps) {
@@ -30,6 +32,16 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
   const [regPass, setRegPass] = useState('');
   const [regConfirmPass, setRegConfirmPass] = useState('');
   const [showRegPass, setShowRegPass] = useState(false);
+  const [regError, setRegError] = useState('');
+  const [submittingReg, setSubmittingReg] = useState(false);
+  const [registeredInfo, setRegisteredInfo] = useState<{
+    namaSekolah: string;
+    npsn: string;
+    role: UserRole;
+    username: string;
+    savedToDb?: boolean;
+    note?: string;
+  } | null>(null);
 
   const handleLoginSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -38,30 +50,80 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
 
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const success = await onRegister({
-      namaSekolah: regNama,
-      npsn: regNpsn,
-      role: regRole,
-      username: regUsername,
-      password: regPass,
-      confirmPassword: regConfirmPass,
-    });
-    if (success) {
-      setUsername(regUsername.trim() || regNpsn.trim());
-      setPassword('');
-      setMode('login');
-      setRegNama('');
-      setRegNpsn('');
-      setRegRole('Operator Sekolah');
-      setRegUsername('');
-      setRegPass('');
-      setRegConfirmPass('');
+    if (submittingReg) return;
+
+    setRegError('');
+    const cleanNama = regNama.trim();
+    const cleanNpsn = regNpsn.trim();
+    const cleanUsername = regUsername.trim();
+
+    if (!cleanNama || !cleanNpsn || !cleanUsername || !regPass || !regConfirmPass) {
+      setRegError('Mohon lengkapi seluruh kolom formulir pendaftaran.');
+      return;
+    }
+    if (regPass.length < 4) {
+      setRegError('Kata sandi minimal 4 karakter.');
+      return;
+    }
+    if (regPass !== regConfirmPass) {
+      setRegError('Kata sandi dan konfirmasi kata sandi tidak cocok.');
+      return;
+    }
+
+    setSubmittingReg(true);
+    try {
+      const result = await onRegister({
+        namaSekolah: cleanNama,
+        npsn: cleanNpsn,
+        role: regRole,
+        username: cleanUsername,
+        password: regPass,
+        confirmPassword: regConfirmPass,
+      });
+
+      const ok = typeof result === 'boolean' ? result : Boolean(result?.ok);
+      const message = typeof result === 'object' ? result?.message : undefined;
+      const savedToDb = typeof result === 'object' ? result?.savedToDb : undefined;
+
+      if (ok) {
+        setRegisteredInfo({
+          namaSekolah: cleanNama,
+          npsn: cleanNpsn,
+          role: regRole,
+          username: cleanUsername,
+          savedToDb,
+          note: savedToDb === false ? message : undefined,
+        });
+        setUsername(cleanUsername || cleanNpsn);
+        setPassword('');
+        setRegNama('');
+        setRegNpsn('');
+        setRegRole('Operator Sekolah');
+        setRegUsername('');
+        setRegPass('');
+        setRegConfirmPass('');
+        setRegError('');
+      } else {
+        setRegError(message || 'Pendaftaran gagal. Silakan periksa kembali data Anda.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Terjadi kesalahan saat mendaftar.';
+      setRegError(msg);
+    } finally {
+      setSubmittingReg(false);
     }
   };
 
+  const handleCloseSuccessPopup = () => {
+    setRegisteredInfo(null);
+    setRegError('');
+    setMode('login');
+  };
+
   return (
-    <div className="fixed inset-0 z-50 min-h-screen bg-slate-100 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 animate-fade-in">
+    <div className="fixed inset-0 z-50 bg-slate-100 overflow-y-auto overscroll-contain">
+      <div className="min-h-full flex items-start sm:items-center justify-center px-4 pt-6 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:py-8">
+        <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 animate-fade-in">
         <div className="text-center mb-6">
           <div
             className={`w-16 h-16 rounded-xl flex items-center justify-center mx-auto mb-3.5 overflow-hidden ${
@@ -88,6 +150,9 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
               <input
                 id="login-username"
                 type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Masukkan Username atau NPSN"
@@ -135,7 +200,10 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
               </label>
               <button
                 type="button"
-                onClick={() => setMode('register')}
+                onClick={() => {
+                  setRegError('');
+                  setMode('register');
+                }}
                 className="font-semibold text-brand-700 hover:text-brand-900 hover:underline transition-colors cursor-pointer"
               >
                 Daftar Sekolah Baru
@@ -150,12 +218,15 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
             </button>
           </form>
         ) : (
-          <form onSubmit={handleRegisterSubmit} className="space-y-4 animate-fade-in">
+          <form onSubmit={handleRegisterSubmit} noValidate className="space-y-4 animate-fade-in">
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-sm font-bold text-slate-800">Pendaftaran Sekolah Baru</h2>
               <button
                 type="button"
-                onClick={() => setMode('login')}
+                onClick={() => {
+                  setRegError('');
+                  setMode('login');
+                }}
                 className="text-xs font-semibold text-brand-700 hover:text-brand-900 hover:underline transition-colors cursor-pointer"
               >
                 &larr; Kembali ke Masuk
@@ -227,6 +298,9 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
               <input
                 id="reg-username"
                 type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={regUsername}
                 onChange={(e) => setRegUsername(e.target.value)}
                 placeholder="Masukkan Username"
@@ -284,15 +358,92 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
               />
             </div>
 
+            {regError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 leading-relaxed"
+              >
+                {regError}
+              </div>
+            )}
+
             <button
               type="submit"
-              className="w-full bg-brand-700 hover:bg-brand-800 active:scale-[0.985] text-white font-semibold text-sm py-2.5 px-4 rounded-lg shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer mt-2"
+              disabled={submittingReg}
+              className="w-full bg-brand-700 hover:bg-brand-800 active:scale-[0.985] text-white font-semibold text-sm py-2.5 px-4 rounded-lg shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Daftar Sekarang
+              {submittingReg ? 'Mendaftarkan...' : 'Daftar Sekarang'}
             </button>
           </form>
         )}
+        </div>
       </div>
+
+      {registeredInfo && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="register-success-title"
+        >
+          <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-6 text-center animate-scale-in">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <h2
+              id="register-success-title"
+              className="text-lg font-bold text-slate-900"
+            >
+              Pendaftaran Berhasil
+            </h2>
+            <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+              {registeredInfo.savedToDb
+                ? 'Akun Anda telah berhasil disimpan ke database Supabase dan siap digunakan untuk masuk ke ARAPENA.'
+                : 'Akun Anda telah dibuat dan siap digunakan untuk masuk ke ARAPENA.'}
+            </p>
+            {registeredInfo.note && (
+              <p className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 text-left leading-relaxed">
+                {registeredInfo.note}
+              </p>
+            )}
+
+            <div className="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-left space-y-1.5 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Sekolah</span>
+                <span className="font-semibold text-slate-800 text-right break-words">
+                  {registeredInfo.namaSekolah}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0">NPSN</span>
+                <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                  {registeredInfo.npsn}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Peran</span>
+                <span className="font-semibold text-slate-800 text-right">
+                  {registeredInfo.role}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Username</span>
+                <span className="font-mono font-semibold text-brand-700">
+                  {registeredInfo.username}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCloseSuccessPopup}
+              className="w-full mt-5 bg-brand-700 hover:bg-brand-800 text-white font-semibold text-sm py-2.5 px-4 rounded-lg shadow-sm transition-colors cursor-pointer"
+            >
+              Masuk Sekarang
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

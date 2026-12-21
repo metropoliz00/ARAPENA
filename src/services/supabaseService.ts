@@ -608,6 +608,9 @@ export async function authenticateWithSupabase(
       return { handled: true, ok: false, message: res.message || 'Username atau kata sandi salah.' };
     }
     const u = res.user || {};
+    const rawNpsn = String(u.npsn || '').trim();
+    const rawEmail = String(u.email || '').trim();
+    const resolvedNpsn = rawNpsn || (/^\d{6,12}$/.test(rawEmail) ? rawEmail : '');
     return {
       handled: true,
       ok: true,
@@ -619,8 +622,8 @@ export async function authenticateWithSupabase(
         role: (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
           ? u.role
           : 'Operator Sekolah') as UserRole,
-        npsn: String(u.npsn || ''),
-        email: String(u.email || ''),
+        npsn: resolvedNpsn,
+        email: /^\d{6,12}$/.test(rawEmail) ? '' : rawEmail,
         aktif: u.aktif !== false,
       },
     };
@@ -638,19 +641,23 @@ export async function listSupabaseUsers(config: SupabaseConfig): Promise<AppUser
       .select('*')
       .order('created_at', { ascending: true });
     if (error || !Array.isArray(data)) return [];
-    return data.map((u: Record<string, unknown>) => ({
-      id: String(u.id || ''),
-      username: String(u.username || ''),
-      nama: String(u.nama || ''),
-      role: (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
-        ? u.role
-        : 'Operator Sekolah') as UserRole,
-      npsn: String(u.npsn || ''),
-      email: String(u.email || ''),
-      aktif: u.aktif !== false,
-      lastLoginAt: typeof u.last_login_at === 'string' ? u.last_login_at : undefined,
-      updatedAt: typeof u.updated_at === 'string' ? u.updated_at : undefined,
-    }));
+    return data.map((u: Record<string, unknown>) => {
+      const rawNpsn = String(u.npsn || '').trim();
+      const rawEmail = String(u.email || '').trim();
+      return {
+        id: String(u.id || ''),
+        username: String(u.username || ''),
+        nama: String(u.nama || ''),
+        role: (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
+          ? u.role
+          : 'Operator Sekolah') as UserRole,
+        npsn: rawNpsn || (/^\d{6,12}$/.test(rawEmail) ? rawEmail : ''),
+        email: /^\d{6,12}$/.test(rawEmail) ? '' : rawEmail,
+        aktif: u.aktif !== false,
+        lastLoginAt: typeof u.last_login_at === 'string' ? u.last_login_at : undefined,
+        updatedAt: typeof u.updated_at === 'string' ? u.updated_at : undefined,
+      };
+    });
   } catch {
     return [];
   }
@@ -694,6 +701,142 @@ export async function saveSupabaseUser(
       ok: true,
       id: res.id,
       message: res.message || 'Akun pengguna berhasil disimpan ke Supabase.',
+    };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function registerSchoolAndUserInSupabase(
+  payload: {
+    namaSekolah: string;
+    npsn: string;
+    role: UserRole;
+    username: string;
+    password: string;
+    tahunAktif: string;
+  },
+  config: SupabaseConfig
+): Promise<{
+  ok: boolean;
+  id?: string;
+  duplicate?: boolean;
+  message: string;
+}> {
+  const client = getSupabaseClient(config);
+  if (!client) return { ok: false, message: 'Koneksi Supabase belum dikonfigurasi.' };
+
+  const cleanNama = payload.namaSekolah.trim();
+  const cleanNpsn = payload.npsn.trim();
+  const cleanUsername = payload.username.trim();
+  const targetRole = payload.role;
+
+  try {
+    // Cek duplikasi username & pasangan (NPSN + peran) agar tidak menimpa akun lain
+    const [byUsernameRes, byNpsnRoleRes, byEmailNpsnRoleRes] = await Promise.all([
+      client
+        .from('arapena_users_safe')
+        .select('id, username')
+        .ilike('username', cleanUsername)
+        .limit(1),
+      client
+        .from('arapena_users_safe')
+        .select('id, username, role, npsn')
+        .eq('npsn', cleanNpsn)
+        .eq('role', targetRole)
+        .limit(1),
+      client
+        .from('arapena_users_safe')
+        .select('id, username, role, email')
+        .eq('email', cleanNpsn)
+        .eq('role', targetRole)
+        .limit(1),
+    ]);
+
+    if (!byUsernameRes.error && byUsernameRes.data && byUsernameRes.data.length > 0) {
+      return {
+        ok: false,
+        duplicate: true,
+        message: `Username "${cleanUsername}" sudah digunakan. Silakan pilih username lain.`,
+      };
+    }
+
+    if (
+      (!byNpsnRoleRes.error && byNpsnRoleRes.data && byNpsnRoleRes.data.length > 0) ||
+      (!byEmailNpsnRoleRes.error && byEmailNpsnRoleRes.data && byEmailNpsnRoleRes.data.length > 0)
+    ) {
+      return {
+        ok: false,
+        duplicate: true,
+        message: `Akun ${targetRole} untuk NPSN ${cleanNpsn} sudah terdaftar.`,
+      };
+    }
+
+    // Coba pastikan baris sekolah tersedia terlebih dahulu (abaikan jika hak akses anon tabel belum dibuka)
+    const now = new Date().toISOString();
+    const { error: schoolErr } = await client.from('arapena_schools').upsert(
+      {
+        npsn: cleanNpsn,
+        name: cleanNama,
+        kec: '',
+        kepsek: '',
+        akreditasi: 'B',
+        status: 'Aktif',
+        progress: 0,
+        tahun_aktif: payload.tahunAktif || '2026',
+        updated_at: now,
+      },
+      { onConflict: 'npsn', ignoreDuplicates: true }
+    );
+    const schoolPermissionBlocked = Boolean(
+      schoolErr && /permission denied|42501/i.test(`${schoolErr.code || ''} ${schoolErr.message || ''}`)
+    );
+    if (schoolErr && !schoolPermissionBlocked) {
+      throw schoolErr;
+    }
+
+    const displayName =
+      targetRole === 'Kepala Sekolah'
+        ? `Kepala Sekolah - ${cleanNama}`
+        : `Operator - ${cleanNama}`;
+
+    let userRes = await saveSupabaseUser(
+      {
+        username: cleanUsername,
+        nama: displayName,
+        role: targetRole,
+        npsn: cleanNpsn,
+        password: payload.password,
+        aktif: true,
+      },
+      config
+    );
+
+    // Jika gagal karena FK arapena_schools (tabel sekolah belum di-GRANT untuk anon),
+    // simpan via RPC SECURITY DEFINER dengan p_npsn = null dan simpan NPSN pada p_email agar login NPSN tetap bekerja.
+    if (!userRes.ok && /foreign key|arapena_users_npsn_fkey/i.test(userRes.message)) {
+      userRes = await saveSupabaseUser(
+        {
+          username: cleanUsername,
+          nama: displayName,
+          role: targetRole,
+          npsn: '',
+          email: cleanNpsn,
+          password: payload.password,
+          aktif: true,
+        },
+        config
+      );
+    }
+
+    if (!userRes.ok) {
+      return { ok: false, message: userRes.message };
+    }
+
+    return {
+      ok: true,
+      id: userRes.id,
+      message: 'Akun berhasil didaftarkan dan tersimpan di database Supabase.',
     };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };

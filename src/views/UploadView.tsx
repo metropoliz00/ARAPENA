@@ -215,7 +215,7 @@ export function UploadView({
             <p className="text-[11px] text-slate-500 lg:hidden">
               Geser tabel ke kiri atau kanan untuk membaca seluruh kolom preview.
             </p>
-            <div className="border border-slate-200 rounded-xl overflow-auto max-h-[68vh] print:max-h-none print:overflow-visible">
+            <div className="border border-slate-200 rounded-xl overflow-x-auto md:overflow-auto md:max-h-[68vh] print:max-h-none print:overflow-visible">
               <table className="w-full min-w-[860px] table-fixed text-xs border-collapse">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold text-slate-600 shadow-[inset_0_-1px_0_#e2e8f0]">
                   <tr>

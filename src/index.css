@@ -17,12 +17,18 @@
 }
 
 @layer base {
-  html,
+  html {
+    min-height: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #f8fafc;
     color: #0f172a;
-    overflow-x: clip;
+    min-height: 100dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   button,
@@ -135,11 +141,11 @@
 }
 
 .animate-fade-in {
-  animation: fadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-scale-in {
-  animation: fadeInScale 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeInScale 0.4s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-float-slow {
