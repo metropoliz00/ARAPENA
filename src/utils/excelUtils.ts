@@ -360,6 +360,55 @@ function readSheetWithMerges(sheet: XLSX.WorkSheet): {
   return { values, links, formats };
 }
 
+/**
+ * Pembaca Excel cepat tanpa batas baris (mendukung puluhan ribu hingga ratusan ribu baris)
+ * untuk kamus Kode ARKAS dan Kode Barang Modal/Jasa.
+ */
+function readSheetValuesFast(sheet: XLSX.WorkSheet): unknown[][] {
+  const ref = sheet['!ref'];
+  if (!ref) return [];
+  const range = XLSX.utils.decode_range(ref);
+  const values = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    defval: '',
+    blankrows: true,
+    raw: true,
+  });
+
+  const merges = sheet['!merges'];
+  if (merges && merges.length > 0 && values.length > 0) {
+    for (const merge of merges) {
+      const startR = merge.s.r - range.s.r;
+      const endR = Math.min(merge.e.r - range.s.r, values.length - 1);
+      const startC = merge.s.c - range.s.c;
+      const endC = merge.e.c - range.s.c;
+      if (startR < 0 || startC < 0 || startR >= values.length) continue;
+
+      const topRow = values[startR];
+      if (!topRow) continue;
+      const topVal = topRow[startC];
+      if (topVal === undefined || topVal === null || String(topVal).trim() === '') continue;
+
+      for (let r = startR; r <= endR; r++) {
+        let row = values[r];
+        if (!row) {
+          row = [];
+          values[r] = row;
+        }
+        for (let c = startC; c <= endC; c++) {
+          if (r === startR && c === startC) continue;
+          const cur = row[c];
+          if (cur === undefined || cur === null || String(cur).trim() === '') {
+            row[c] = topVal;
+          }
+        }
+      }
+    }
+  }
+
+  return values;
+}
+
 function findColIdx(headers: string[], patterns: RegExp[], exclude?: RegExp): number {
   for (const pat of patterns) {
     const idx = headers.findIndex((h) => h && pat.test(h) && (!exclude || !exclude.test(h)));
@@ -1845,6 +1894,8 @@ export interface ParsedKamusArkasResult {
   modalCount: number;
   jasaCount: number;
   pegawaiCount: number;
+  duplicateCount: number;
+  skippedCount: number;
 }
 
 export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusArkasResult> {
@@ -1858,6 +1909,8 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
   const map = new Map<string, KamusArkasItem>();
   const barangMap = new Map<string, KamusBarangItem>();
   const usedSheets: string[] = [];
+  let duplicateCount = 0;
+  let skippedCount = 0;
 
   for (const sheetName of wb.SheetNames) {
     const normSheet = normalizeSheetName(sheetName);
@@ -1867,10 +1920,11 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
 
     const sheet = wb.Sheets[sheetName];
     if (!sheet) continue;
-    const { values } = readSheetWithMerges(sheet);
+    const values = readSheetValuesFast(sheet);
     if (!values.length) continue;
 
     let bestRow = -1;
+    let bestDataStart = -1;
     let bestScore = 0;
     let bestCols: {
       kode: number;
@@ -1883,80 +1937,189 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
       harga: number;
     } | null = null;
 
-    for (let r = 0; r < Math.min(values.length, 30); r++) {
-      const headers = values[r].map((c) => cleanCellText(c).toLowerCase().replace(/\n+/g, ' '));
-      if (headers.filter(Boolean).length < 2) continue;
-
-      const kodeBarang = findColIdx(headers, [
-        /kode\s*(ref\.?\s*)?(barang|rekening|belanja|ssh|sbu|komponen\s*barang)/,
-        /^kode\s*ref$/,
-      ]);
-      const kode = findColIdx(
-        headers,
-        [/kode\s*(arkas|kegiatan|program|sub\s*kegiatan)?/, /^kode$/, /id\s*kegiatan/],
-        /barang|rekening|ssh|sbu/
+    const scanLimit = Math.min(values.length, 50);
+    for (let r = 0; r < scanLimit; r++) {
+      const h1 = (values[r] || []).map((c) =>
+        cleanCellText(c)
+          .toLowerCase()
+          .replace(/[\r\n_.\-/]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
       );
-      const uraian = findColIdx(
-        headers,
-        [
-          /uraian(\s*kegiatan|\s*barang|\s*belanja)?/,
-          /nama\s*(kegiatan|barang|rekening|belanja)/,
-          /deskripsi/,
-          /kegiatan\s*arkas/,
-          /^kegiatan$/,
-          /^program$/,
-          /sub\s*kegiatan/,
-        ],
-        /^kode/
-      );
-      const jenis = findColIdx(headers, [
-        /jenis(\s*belanja|\s*anggaran|\s*pengeluaran)?/,
-        /kelompok(\s*belanja)?/,
-        /kategori(\s*belanja)?/,
-        /modal.*jasa|jasa.*modal/,
-        /sifat(\s*belanja)?/,
-        /^belanja$/,
-        /^tipe$/,
-      ]);
-      const snp = findColIdx(headers, [/\bsnp\b/, /standar(\s*nasional)?/]);
-      const komponen = findColIdx(headers, [
-        /sub\s*komponen/,
-        /komponen(\s*bos|\s*bosp)?/,
-        /pengembangan/,
-        /bidang/,
-      ]);
-      const satuan = findColIdx(headers, [/^satuan$/, /unit/]);
-      const harga = findColIdx(headers, [/harga(\s*satuan)?/, /tarif/, /biaya/]);
+      if (h1.filter(Boolean).length < 2) continue;
 
-      const activeKode = kode !== -1 ? kode : kodeBarang;
-      const score =
-        (activeKode !== -1 ? 3 : 0) +
-        (kodeBarang !== -1 ? 1 : 0) +
-        (uraian !== -1 ? 3 : 0) +
-        (jenis !== -1 ? 2 : 0) +
-        (snp !== -1 ? 1 : 0) +
-        (komponen !== -1 ? 1 : 0);
+      const h2 =
+        r + 1 < values.length
+          ? (values[r + 1] || []).map((c) =>
+              cleanCellText(c)
+                .toLowerCase()
+                .replace(/[\r\n_.\-/]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+            )
+          : [];
+      const candidates: Array<{ headers: string[]; dataStart: number }> = [
+        { headers: h1, dataStart: r + 1 },
+      ];
+      if (h2.filter(Boolean).length >= 2) {
+        const mergedLen = Math.max(h1.length, h2.length);
+        const mergedHeaders: string[] = [];
+        let hasTextOnly = true;
+        for (let c = 0; c < mergedLen; c++) {
+          const a = h1[c] || '';
+          const b = h2[c] || '';
+          if (/\d{2,}/.test(b)) hasTextOnly = false;
+          mergedHeaders.push(a && b && a !== b ? `${a} ${b}` : a || b);
+        }
+        if (hasTextOnly) {
+          candidates.push({ headers: mergedHeaders, dataStart: r + 2 });
+        }
+      }
 
-      if (activeKode !== -1 && uraian !== -1 && score > bestScore) {
-        bestScore = score;
-        bestRow = r;
-        bestCols = {
-          kode: activeKode,
-          kodeBarang,
-          uraian,
-          jenis,
-          snp,
-          komponen,
-          satuan,
-          harga,
-        };
+      for (const cand of candidates) {
+        const headers = cand.headers;
+        const kodeBarang = findColIdx(headers, [
+          /\b(kode|kd|id)\s*(ref\s*)?(barang|rekening|rek|belanja|ssh|sbu|aset|bmd|komponen\s*barang)/,
+          /\b(kodebarang|idbarang|koderekening|idrekening)\b/,
+          /^kode\s*ref$/,
+        ]);
+        const kode = findColIdx(
+          headers,
+          [
+            /\b(kode|kd|id)\s*(arkas|kegiatan|program|sub\s*kegiatan|aktivitas|giat)?/,
+            /^kode$/,
+            /^kd$/,
+            /^id$/,
+          ],
+          /barang|rekening|ssh|sbu|aset|bmd/
+        );
+        const uraian = findColIdx(
+          headers,
+          [
+            /\buraian(\s*kegiatan|\s*barang|\s*belanja|\s*aktivitas)?/,
+            /\bnama\s*(kegiatan|aktivitas|barang|rekening|belanja)/,
+            /\bdeskripsi\b/,
+            /\bkegiatan\s*arkas\b/,
+            /^kegiatan$/,
+            /^program$/,
+            /\bsub\s*kegiatan\b/,
+            /^nama$/,
+          ],
+          /^(kode|kd\.?|no\.?|nomor)\b/
+        );
+        const jenis = findColIdx(headers, [
+          /\bjenis(\s*belanja|\s*anggaran|\s*pengeluaran)?/,
+          /\bkelompok(\s*belanja)?/,
+          /\bkategori(\s*belanja)?/,
+          /modal.*jasa|jasa.*modal/,
+          /\bsifat(\s*belanja)?/,
+          /^belanja$/,
+          /^tipe$/,
+        ]);
+        const snp = findColIdx(headers, [/\bsnp\b/, /\bstandar(\s*nasional)?/]);
+        const komponen = findColIdx(headers, [
+          /\bsub\s*komponen\b/,
+          /\bkomponen(\s*bos|\s*bosp)?/,
+          /\bpengembangan\b/,
+          /\bbidang\b/,
+        ]);
+        const satuan = findColIdx(headers, [/^satuan$/, /\bunit\b/]);
+        const harga = findColIdx(headers, [/\bharga(\s*satuan)?/, /\btarif\b/, /\bbiaya\b/]);
+
+        const activeKode = kode !== -1 ? kode : kodeBarang;
+        const score =
+          (activeKode !== -1 ? 3 : 0) +
+          (kodeBarang !== -1 ? 1 : 0) +
+          (uraian !== -1 ? 3 : 0) +
+          (jenis !== -1 ? 2 : 0) +
+          (snp !== -1 ? 1 : 0) +
+          (komponen !== -1 ? 1 : 0);
+
+        if (activeKode !== -1 && uraian !== -1 && score > bestScore) {
+          bestScore = score;
+          bestRow = r;
+          bestDataStart = cand.dataStart;
+          bestCols = {
+            kode: activeKode,
+            kodeBarang,
+            uraian,
+            jenis,
+            snp,
+            komponen,
+            satuan,
+            harga,
+          };
+        }
+      }
+    }
+
+    // Fallback berbasis pola isi jika header tidak standar
+    if (bestRow === -1 || !bestCols) {
+      const colCodeHits = new Map<number, number>();
+      const colTextHits = new Map<number, number>();
+      const firstHitRow = new Map<number, number>();
+      const sampleEnd = Math.min(values.length, 80);
+
+      for (let r = 0; r < sampleEnd; r++) {
+        const row = values[r] || [];
+        for (let c = 0; c < row.length; c++) {
+          const txt = cleanCellText(row[c]).replace(/\s+/g, ' ');
+          if (!txt) continue;
+          if (/^\d{1,2}(\.\d{1,4}){1,6}$/.test(txt)) {
+            colCodeHits.set(c, (colCodeHits.get(c) || 0) + 1);
+            if (!firstHitRow.has(c)) firstHitRow.set(c, r);
+          } else if (txt.length >= 5 && /[a-zA-Z]{3,}/.test(txt) && !/^(jumlah|total|kode|uraian|nama|kegiatan)/i.test(txt)) {
+            colTextHits.set(c, (colTextHits.get(c) || 0) + 1);
+          }
+        }
+      }
+
+      let detectedCodeCol = -1;
+      let maxCodeHits = 0;
+      for (const [c, hits] of colCodeHits.entries()) {
+        if (hits >= 3 && hits > maxCodeHits) {
+          maxCodeHits = hits;
+          detectedCodeCol = c;
+        }
+      }
+      if (detectedCodeCol !== -1) {
+        let detectedUraianCol = -1;
+        for (const [c, hits] of colTextHits.entries()) {
+          if (c !== detectedCodeCol && hits >= 3 && c > detectedCodeCol) {
+            detectedUraianCol = c;
+            break;
+          }
+        }
+        if (detectedUraianCol === -1) {
+          for (const [c, hits] of colTextHits.entries()) {
+            if (c !== detectedCodeCol && hits >= 3) {
+              detectedUraianCol = c;
+              break;
+            }
+          }
+        }
+        if (detectedUraianCol !== -1) {
+          const startR = firstHitRow.get(detectedCodeCol) ?? 1;
+          bestRow = Math.max(0, startR - 1);
+          bestDataStart = startR;
+          bestCols = {
+            kode: detectedCodeCol,
+            kodeBarang: -1,
+            uraian: detectedUraianCol,
+            jenis: -1,
+            snp: -1,
+            komponen: -1,
+            satuan: -1,
+            harga: -1,
+          };
+        }
       }
     }
 
     if (bestRow === -1 || !bestCols) continue;
 
     let addedHere = 0;
-    for (let r = bestRow + 1; r < values.length; r++) {
+    for (let r = bestDataStart; r < values.length; r++) {
       const row = values[r];
       if (!row || row.every((v) => cleanCellText(v) === '')) continue;
 
@@ -1964,9 +2127,15 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
       const kodeBarangRaw =
         bestCols.kodeBarang !== -1 ? cleanCellText(row[bestCols.kodeBarang]).replace(/\n+/g, ' ') : '';
       const uraian = cleanCellText(row[bestCols.uraian]).replace(/\n+/g, ' ');
-      if (!kode || !uraian) continue;
-      if (/^(kode|no\.?|jumlah|total)$/i.test(kode)) continue;
-      if (!/\d/.test(kode)) continue;
+      if (!kode || !uraian) {
+        skippedCount++;
+        continue;
+      }
+      if (/^(kode|kd\.?|no\.?|jumlah|total|subtotal)$/i.test(kode)) continue;
+      if (!/\d/.test(kode)) {
+        skippedCount++;
+        continue;
+      }
 
       const rawJenis = bestCols.jenis !== -1 ? cleanCellText(row[bestCols.jenis]) : '';
       const snp = bestCols.snp !== -1 ? cleanCellText(row[bestCols.snp]) : '';
@@ -1974,21 +2143,24 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
       const satuan = bestCols.satuan !== -1 ? cleanCellText(row[bestCols.satuan]) : '';
       const hargaParsed =
         bestCols.harga !== -1 ? parseNumericScore(row[bestCols.harga]).skor : undefined;
-      const jenis = normalizeJenisBelanja(rawJenis, sheetName);
+      const jenisSheetHint = /modal|jasa|pegawai/i.test(sheetName) ? sheetName : file.name;
+      const jenis = normalizeJenisBelanja(rawJenis, jenisSheetHint);
 
-      const key = `${kode.toLowerCase()}|${kodeBarangRaw.toLowerCase()}|${uraian.toLowerCase()}`;
+      const key = `${jenis}|${kode.toLowerCase()}|${kodeBarangRaw.toLowerCase()}|${uraian.toLowerCase()}|${snp.toLowerCase()}|${komponen.toLowerCase()}`;
       if (!map.has(key)) {
         map.set(key, {
           kode,
           kodeBarang: kodeBarangRaw || undefined,
-          snp: snp || 'BOSP',
-          komponen: komponen || sheetName,
+          snp: snp || '',
+          komponen: komponen || '',
           jenis,
           uraian,
           satuan: satuan || undefined,
           harga: hargaParsed && hargaParsed > 0 ? hargaParsed : undefined,
         });
         addedHere++;
+      } else {
+        duplicateCount++;
       }
 
       if (kodeBarangRaw && /\d/.test(kodeBarangRaw)) {
@@ -2026,6 +2198,8 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
     modalCount: items.filter((i) => i.jenis === 'Modal').length,
     jasaCount: items.filter((i) => i.jenis === 'Jasa').length,
     pegawaiCount: items.filter((i) => i.jenis === 'Pegawai').length,
+    duplicateCount,
+    skippedCount,
   };
 }
 
@@ -2080,6 +2254,8 @@ export interface ParsedKamusBarangResult {
   modalCount: number;
   jasaCount: number;
   pegawaiCount: number;
+  duplicateCount: number;
+  skippedCount: number;
 }
 
 export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamusBarangResult> {
@@ -2092,6 +2268,33 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
 
   const map = new Map<string, KamusBarangItem>();
   const usedSheets: string[] = [];
+  let duplicateCount = 0;
+  let skippedCount = 0;
+
+  const normHeader = (v: unknown) =>
+    cleanCellText(v)
+      .toLowerCase()
+      .replace(/[\r\n_.\-/]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const findFirstMatchingCol = (
+    headers: string[],
+    patterns: RegExp[],
+    exclude?: RegExp,
+    skipIdx: number[] = []
+  ): number => {
+    for (const pattern of patterns) {
+      for (let i = 0; i < headers.length; i++) {
+        if (skipIdx.includes(i)) continue;
+        const h = headers[i];
+        if (!h) continue;
+        if (exclude && exclude.test(h)) continue;
+        if (pattern.test(h)) return i;
+      }
+    }
+    return -1;
+  };
 
   for (const sheetName of wb.SheetNames) {
     const normSheet = normalizeSheetName(sheetName);
@@ -2101,13 +2304,15 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
 
     const sheet = wb.Sheets[sheetName];
     if (!sheet) continue;
-    const { values } = readSheetWithMerges(sheet);
+    const values = readSheetValuesFast(sheet);
     if (!values.length) continue;
 
     let bestRow = -1;
+    let bestDataStart = -1;
     let bestScore = 0;
     let bestCols: {
       kodeBarang: number;
+      kodeRekening: number;
       namaBarang: number;
       rekeningBelanja: number;
       jenis: number;
@@ -2117,100 +2322,317 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
       kategori: number;
     } | null = null;
 
-    for (let r = 0; r < Math.min(values.length, 30); r++) {
-      const headers = values[r].map((c) => cleanCellText(c).toLowerCase().replace(/\n+/g, ' '));
-      if (headers.filter(Boolean).length < 2) continue;
+    const scanLimit = Math.min(values.length, 50);
+    for (let r = 0; r < scanLimit; r++) {
+      const h1 = (values[r] || []).map(normHeader);
+      if (h1.filter(Boolean).length < 2) continue;
 
-      const kodeBarang = findColIdx(headers, [
-        /kode\s*(ref\.?\s*)?(barang|rekening|belanja|ssh|sbu|item|komponen\s*barang)/,
-        /^kode$/,
-        /no\.?\s*(rekening|barang)/,
-      ]);
-      const namaBarang = findColIdx(
-        headers,
-        [
-          /nama\s*(barang|item|komponen)/,
-          /uraian(\s*barang|\s*belanja|\s*kegiatan|\s*rekening)?/,
-          /spesifikasi/,
-          /deskripsi/,
-          /nama\s*(rekening|belanja)/,
-          /^barang$/,
-          /^uraian$/,
-        ],
-        /^kode/
-      );
-      const rekeningBelanja = findColIdx(
-        headers,
-        [/nama\s*(rekening|akun)/, /rekening\s*belanja/, /akun\s*belanja/],
-        /^kode/
-      );
-      const jenis = findColIdx(headers, [
-        /jenis(\s*belanja|\s*barang|\s*anggaran|\s*pengeluaran)?/,
-        /kelompok(\s*belanja|\s*barang)?/,
-        /modal.*jasa|jasa.*modal/,
-        /^tipe$/,
-        /^belanja$/,
-      ]);
-      const satuan = findColIdx(headers, [/^satuan$/, /unit/]);
-      const harga = findColIdx(headers, [/harga(\s*satuan)?/, /tarif/, /biaya/]);
-      const kodeArkas = findColIdx(
-        headers,
-        [
-          /kode\s*(arkas|kegiatan|sub\s*kegiatan|aktivitas|program)/,
-          /id\s*kegiatan/,
-          /sub\s*kegiatan/,
-        ],
-        /barang|rekening|ssh|sbu/
-      );
-      const kategori = findColIdx(headers, [/kategori/, /komponen/, /\bsnp\b/, /kelompok/]);
+      const h2 = r + 1 < values.length ? (values[r + 1] || []).map(normHeader) : [];
+      const candidates: Array<{ headers: string[]; dataStart: number }> = [
+        { headers: h1, dataStart: r + 1 },
+      ];
+      // Juga cek gabungan header 2 baris (mis. baris 1 "REKENING BELANJA", baris 2 "Kode | Uraian")
+      if (h2.filter(Boolean).length >= 2) {
+        const mergedLen = Math.max(h1.length, h2.length);
+        const mergedHeaders: string[] = [];
+        let hasTextOnly = true;
+        for (let c = 0; c < mergedLen; c++) {
+          const a = h1[c] || '';
+          const b = h2[c] || '';
+          if (/\d{2,}/.test(b)) hasTextOnly = false;
+          mergedHeaders.push(a && b && a !== b ? `${a} ${b}` : a || b);
+        }
+        if (hasTextOnly) {
+          candidates.push({ headers: mergedHeaders, dataStart: r + 2 });
+        }
+      }
 
-      const score =
-        (kodeBarang !== -1 ? 3 : 0) +
-        (namaBarang !== -1 ? 3 : 0) +
-        (rekeningBelanja !== -1 ? 1 : 0) +
-        (jenis !== -1 ? 2 : 0) +
-        (satuan !== -1 ? 1 : 0) +
-        (harga !== -1 ? 1 : 0) +
-        (kodeArkas !== -1 ? 2 : 0);
+      for (const cand of candidates) {
+        const headers = cand.headers;
 
-      if (kodeBarang !== -1 && namaBarang !== -1 && score > bestScore) {
-        bestScore = score;
-        bestRow = r;
-        bestCols = {
-          kodeBarang,
-          namaBarang,
-          rekeningBelanja,
-          jenis,
-          satuan,
-          harga,
-          kodeArkas,
-          kategori,
-        };
+        const kodeBarang = findFirstMatchingCol(headers, [
+          /\b(kode|kd|id)\s*(ref\s*)?(barang|ssh|sbu|aset|bmd|kib|inventaris|item|produk|komponen\s*barang)/,
+          /\b(kodebarang|idbarang|iditem|idproduk|idaset|kodeaset)\b/,
+          /\b(kode|kd|id)\s*(rekening|rek|belanja|akun|objek|sub\s*rincian)/,
+          /\b(koderekening|idrekening|kdrek)\b/,
+          /\b(no|nomor)\s*(kode\s*|id\s*)?(barang|rekening|rek|belanja|aset)/,
+          /\bid\s*ref\b/,
+          /^kode$/,
+          /^kd$/,
+          /^id$/,
+          /^rekening$/,
+        ]);
+
+        const kodeRekening = findFirstMatchingCol(
+          headers,
+          [
+            /\b(kode|kd|id)\s*(rekening|rek|akun|belanja)/,
+            /\b(koderekening|idrekening|kdrek)\b/,
+            /\b(no|nomor)\s*(rekening|rek)/,
+            /^rekening$/,
+          ],
+          undefined,
+          kodeBarang !== -1 ? [kodeBarang] : []
+        );
+
+        const namaBarang = findFirstMatchingCol(
+          headers,
+          [
+            /\b(nama|uraian)\s*(barang|item|produk|komponen|aset|ssh|sbu|kegiatan|pekerjaan)/,
+            /\b(namabarang|uraianbarang)\b/,
+            /\bspesifikasi\b/,
+            /\bdeskripsi\b/,
+            /^barang$/,
+            /^uraian$/,
+            /\b(nama|uraian)\s*(belanja|rekening|akun)/,
+            /\bnama\b/,
+          ],
+          /^(kode|kd|no|nomor|id)\b|^(kodebarang|idbarang|koderekening|idrekening)$/
+        );
+
+        const rekeningBelanja = findFirstMatchingCol(
+          headers,
+          [
+            /\brekening\s*belanja\b/,
+            /\b(nama|uraian)\s*(rekening|akun|belanja|objek|sub\s*rincian)/,
+            /\b(objek|rincian|pos)\s*belanja\b/,
+            /\bsub\s*rincian\s*objek\b/,
+            /\bakun\s*belanja\b/,
+            /\brekening\b/,
+            /\bakun\b/,
+          ],
+          undefined,
+          [kodeBarang, namaBarang].filter((x) => x !== -1)
+        );
+
+        const jenis = findFirstMatchingCol(
+          headers,
+          [
+            /\bjenis\s*(belanja|barang|anggaran|pengeluaran|modal|jasa)?\b/,
+            /\bkelompok\s*(belanja|barang)\b/,
+            /modal.*jasa|jasa.*modal/,
+            /^tipe$/,
+            /^jenis$/,
+            /^belanja$/,
+          ],
+          /kode|rekening|uraian|nama/
+        );
+
+        const satuan = findFirstMatchingCol(headers, [/^satuan$/, /\bsatuan\b/, /\bunit\b/]);
+        const harga = findFirstMatchingCol(headers, [/\bharga\b/, /\btarif\b/, /\bbiaya\b/]);
+        const kodeArkas = findFirstMatchingCol(
+          headers,
+          [
+            /\b(kode|kd\.?)\s*(arkas|kegiatan|sub\s*kegiatan|aktivitas|program|giat)/,
+            /\bid\s*(kegiatan|giat)/,
+            /\bsub\s*kegiatan\b/,
+          ],
+          /barang|rekening|ssh|sbu|aset|bmd/
+        );
+        const kategori = findFirstMatchingCol(
+          headers,
+          [/\bkategori\b/, /\bkomponen\b/, /\bsnp\b/, /\bkelompok\b/],
+          undefined,
+          [kodeBarang, namaBarang, rekeningBelanja, jenis].filter((x) => x !== -1)
+        );
+
+        const score =
+          (kodeBarang !== -1 ? 3 : 0) +
+          (namaBarang !== -1 ? 3 : 0) +
+          (rekeningBelanja !== -1 ? 2 : 0) +
+          (kodeRekening !== -1 ? 2 : 0) +
+          (jenis !== -1 ? 2 : 0) +
+          (satuan !== -1 ? 1 : 0) +
+          (harga !== -1 ? 1 : 0) +
+          (kodeArkas !== -1 ? 2 : 0);
+
+        if (kodeBarang !== -1 && namaBarang !== -1 && score > bestScore) {
+          bestScore = score;
+          bestRow = r;
+          bestDataStart = cand.dataStart;
+          bestCols = {
+            kodeBarang,
+            kodeRekening,
+            namaBarang,
+            rekeningBelanja,
+            jenis,
+            satuan,
+            harga,
+            kodeArkas,
+            kategori,
+          };
+        }
+      }
+    }
+
+    // Fallback berbasis pola isi: jika header tidak standar tetapi terdapat kolom kode bertitik (mis. 5.2.02.xx / 5.1.02.xx / 1.3.xx)
+    if (bestRow === -1 || !bestCols) {
+      const colCodeHits = new Map<number, number>();
+      const colTextHits = new Map<number, number>();
+      const firstHitRow = new Map<number, number>();
+      const sampleEnd = Math.min(values.length, 80);
+
+      for (let r = 0; r < sampleEnd; r++) {
+        const row = values[r] || [];
+        for (let c = 0; c < row.length; c++) {
+          const txt = cleanCellText(row[c]).replace(/\s+/g, ' ');
+          if (!txt) continue;
+          if (/^\d{1,2}(\.\d{1,4}){2,6}$/.test(txt)) {
+            colCodeHits.set(c, (colCodeHits.get(c) || 0) + 1);
+            if (!firstHitRow.has(c)) firstHitRow.set(c, r);
+          } else if (txt.length >= 5 && /[a-zA-Z]{3,}/.test(txt) && !/^(jumlah|total|kode|uraian|nama|rekening)/i.test(txt)) {
+            colTextHits.set(c, (colTextHits.get(c) || 0) + 1);
+          }
+        }
+      }
+
+      let detectedCodeCol = -1;
+      let maxCodeHits = 0;
+      for (const [c, hits] of colCodeHits.entries()) {
+        if (hits >= 3 && hits > maxCodeHits) {
+          maxCodeHits = hits;
+          detectedCodeCol = c;
+        }
+      }
+
+      if (detectedCodeCol !== -1) {
+        let detectedNameCol = -1;
+        let detectedRekCol = -1;
+        let detectedArkasCol = -1;
+
+        for (const [c, hits] of colTextHits.entries()) {
+          if (c === detectedCodeCol || hits < 3) continue;
+          if (detectedNameCol === -1 && c > detectedCodeCol) {
+            detectedNameCol = c;
+          } else if (detectedRekCol === -1 && c !== detectedNameCol) {
+            const sampleVals = values
+              .slice(firstHitRow.get(detectedCodeCol) ?? 0, sampleEnd)
+              .map((r) => cleanCellText(r?.[c]))
+              .filter(Boolean)
+              .slice(0, 10);
+            const looksLikeRekening = sampleVals.some(
+              (v) => /^(5\.\d|1\.3)/.test(v) || /\bbelanja\b|\brekening\b/i.test(v)
+            );
+            if (looksLikeRekening) {
+              detectedRekCol = c;
+            }
+          }
+        }
+        if (detectedNameCol === -1) {
+          for (const [c, hits] of colTextHits.entries()) {
+            if (c !== detectedCodeCol && hits >= 3) {
+              detectedNameCol = c;
+              break;
+            }
+          }
+        }
+        // Cek apakah ada kolom kode ARKAS (format 05.02.05) terpisah
+        for (const [c, hits] of colCodeHits.entries()) {
+          if (c === detectedCodeCol || hits < 2) continue;
+          const sampleRow = firstHitRow.get(c) ?? 0;
+          const sampleVal = cleanCellText(values[sampleRow]?.[c]);
+          if (/^\d{2}\.\d{2}\.\d{2}$/.test(sampleVal)) {
+            detectedArkasCol = c;
+            break;
+          }
+        }
+
+        if (detectedNameCol !== -1) {
+          const startR = firstHitRow.get(detectedCodeCol) ?? 1;
+          bestRow = Math.max(0, startR - 1);
+          bestDataStart = startR;
+          bestCols = {
+            kodeBarang: detectedCodeCol,
+            kodeRekening: -1,
+            namaBarang: detectedNameCol,
+            rekeningBelanja: detectedRekCol,
+            jenis: -1,
+            satuan: -1,
+            harga: -1,
+            kodeArkas: detectedArkasCol,
+            kategori: -1,
+          };
+        }
       }
     }
 
     if (bestRow === -1 || !bestCols) continue;
 
     let addedHere = 0;
-    for (let r = bestRow + 1; r < values.length; r++) {
+    for (let r = bestDataStart; r < values.length; r++) {
       const row = values[r];
       if (!row || row.every((v) => cleanCellText(v) === '')) continue;
 
-      const kodeBarang = cleanCellText(row[bestCols.kodeBarang]).replace(/\n+/g, ' ');
-      const namaBarang = cleanCellText(row[bestCols.namaBarang]).replace(/\n+/g, ' ');
-      if (!kodeBarang || !namaBarang) continue;
-      if (/^(kode|no\.?|jumlah|total)$/i.test(kodeBarang)) continue;
-      if (!/\d/.test(kodeBarang)) continue;
-
-      const rekeningBelanja =
-        bestCols.rekeningBelanja !== -1 && bestCols.rekeningBelanja !== bestCols.namaBarang
-          ? cleanCellText(row[bestCols.rekeningBelanja]).replace(/\n+/g, ' ')
+      const rawKodeBarang = cleanCellText(row[bestCols.kodeBarang]).replace(/\n+/g, ' ').trim();
+      const rawKodeRek =
+        bestCols.kodeRekening !== -1
+          ? cleanCellText(row[bestCols.kodeRekening]).replace(/\n+/g, ' ').trim()
           : '';
+      const namaBarang = cleanCellText(row[bestCols.namaBarang]).replace(/\n+/g, ' ').trim();
+
+      const kodeBarang = rawKodeBarang || rawKodeRek;
+      if (!kodeBarang || !namaBarang) {
+        skippedCount++;
+        continue;
+      }
+      if (
+        /^(id(\s*barang|\s*rekening)?|kode(\s*barang|\s*rekening)?|kd\.?|no\.?|nomor|jumlah|total|subtotal|rekening|uraian|nama|keterangan|satuan|harga|jenis|-)$/i.test(
+          kodeBarang
+        )
+      ) {
+        continue;
+      }
+      if (!/[a-z0-9]/i.test(kodeBarang)) {
+        skippedCount++;
+        continue;
+      }
+
+      const rawRekText =
+        bestCols.rekeningBelanja !== -1 && bestCols.rekeningBelanja !== bestCols.namaBarang
+          ? cleanCellText(row[bestCols.rekeningBelanja]).replace(/\n+/g, ' ').trim()
+          : '';
+
+      let rekeningBelanja = '';
+      if (rawKodeRek && rawKodeRek !== kodeBarang && rawRekText) {
+        rekeningBelanja = rawRekText.includes(rawKodeRek)
+          ? rawRekText
+          : `${rawKodeRek} - ${rawRekText}`;
+      } else if (rawRekText) {
+        rekeningBelanja = rawRekText;
+      } else if (rawKodeRek && rawKodeRek !== kodeBarang) {
+        rekeningBelanja = rawKodeRek;
+      }
+
       const rawJenis = bestCols.jenis !== -1 ? cleanCellText(row[bestCols.jenis]) : '';
-      const jenisHint =
-        rawJenis ||
-        (kodeBarang.startsWith('5.2') || kodeBarang.startsWith('1.3') ? 'Modal' : sheetName);
-      const jenis = normalizeJenisBelanja(jenisHint, sheetName);
+      const jenisSheetHint = /modal|jasa|pegawai/i.test(sheetName) ? sheetName : file.name;
+      const combinedHint = `${rawJenis} ${rekeningBelanja} ${namaBarang} ${jenisSheetHint}`.toLowerCase();
+      let jenisHint = rawJenis;
+      if (!jenisHint) {
+        if (
+          kodeBarang.startsWith('5.2') ||
+          kodeBarang.startsWith('1.3') ||
+          rawKodeRek.startsWith('5.2') ||
+          rawKodeRek.startsWith('1.3') ||
+          /belanja\s*modal|\bmodal\b|aset\s*tetap/.test(combinedHint)
+        ) {
+          jenisHint = 'Modal';
+        } else if (
+          kodeBarang.startsWith('5.1.01') ||
+          rawKodeRek.startsWith('5.1.01') ||
+          /belanja\s*pegawai/.test(combinedHint)
+        ) {
+          jenisHint = 'Pegawai';
+        } else if (
+          kodeBarang.startsWith('5.1.02') ||
+          rawKodeRek.startsWith('5.1.02') ||
+          /\bjasa\b|bahan\s*habis|operasional/.test(combinedHint)
+        ) {
+          jenisHint = 'Jasa';
+        } else {
+          jenisHint = jenisSheetHint;
+        }
+      }
+      const jenis = normalizeJenisBelanja(jenisHint, jenisSheetHint);
       const satuan = bestCols.satuan !== -1 ? cleanCellText(row[bestCols.satuan]) : '';
       const hargaParsed =
         bestCols.harga !== -1 ? parseNumericScore(row[bestCols.harga]).skor : undefined;
@@ -2227,7 +2649,7 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
         if (matchKat) kodeArkas = matchKat[1];
       }
 
-      const key = `${kodeBarang.toLowerCase()}|${namaBarang.toLowerCase()}|${(kodeArkas || '').toLowerCase()}`;
+      const key = `${jenis}|${kodeBarang.toLowerCase()}|${namaBarang.toLowerCase()}|${rekeningBelanja.toLowerCase()}|${satuan.toLowerCase()}|${hargaParsed || 0}|${kategori.toLowerCase()}|${(kodeArkas || '').toLowerCase()}`;
       if (!map.has(key)) {
         map.set(key, {
           kodeBarang,
@@ -2237,9 +2659,11 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
           satuan: satuan || undefined,
           harga: hargaParsed && hargaParsed > 0 ? hargaParsed : undefined,
           kodeArkas: kodeArkas || undefined,
-          kategori: kategori || sheetName,
+          kategori: kategori || undefined,
         });
         addedHere++;
+      } else {
+        duplicateCount++;
       }
     }
 
@@ -2251,7 +2675,7 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
   const items = Array.from(map.values());
   if (!items.length) {
     throw new Error(
-      'Tidak ditemukan tabel Kode Barang yang valid. Pastikan file Excel memiliki minimal kolom "Kode Barang" (atau "Kode Rekening") dan "Nama Barang / Uraian".'
+      'Tidak ditemukan tabel Kode Barang yang valid. Pastikan file Excel memiliki minimal kolom "Kode Barang" / "ID Barang" (atau "Kode Rekening") dan "Nama Barang / Uraian".'
     );
   }
 
@@ -2261,6 +2685,8 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
     modalCount: items.filter((i) => i.jenis === 'Modal').length,
     jasaCount: items.filter((i) => i.jenis === 'Jasa').length,
     pegawaiCount: items.filter((i) => i.jenis === 'Pegawai').length,
+    duplicateCount,
+    skippedCount,
   };
 }
 

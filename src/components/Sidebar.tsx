@@ -13,6 +13,7 @@ import {
   ListChecks,
   Lock,
   LogOut,
+  Package,
   School,
   Settings,
   SlidersHorizontal,
@@ -58,6 +59,7 @@ const ADMIN_SIDEBAR_NAV: Array<{ id: PageId; label: string; icon: typeof LayoutG
   { id: 'admin-sekolah', label: 'Manajemen Sekolah', icon: Building2 },
   { id: 'admin-monitoring', label: 'Monitoring PBD', icon: Activity },
   { id: 'admin-arkas', label: 'Referensi Kode ARKAS', icon: BookOpen },
+  { id: 'admin-barang', label: 'Kode Barang Modal & Jasa', icon: Package },
   { id: 'admin-pengaturan', label: 'Pengaturan Sistem', icon: Settings },
   { id: 'cadangan', label: 'Backup & Cadangan', icon: DatabaseBackup },
 ];

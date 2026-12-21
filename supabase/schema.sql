@@ -95,6 +95,34 @@ CREATE TABLE IF NOT EXISTS public.arapena_sync_logs (
 );
 
 -- ============================================================================
+-- TABEL DEDICATED: REFERENSI KODE ARKAS & KODE BARANG MODAL/JASA
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.arapena_kode_arkas (
+  id BIGSERIAL PRIMARY KEY,
+  kode TEXT NOT NULL,
+  snp TEXT NOT NULL DEFAULT '',
+  komponen TEXT NOT NULL DEFAULT '',
+  jenis TEXT NOT NULL DEFAULT 'Jasa',
+  uraian TEXT NOT NULL DEFAULT '',
+  satuan TEXT NOT NULL DEFAULT '',
+  harga NUMERIC NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.arapena_kode_barang (
+  id BIGSERIAL PRIMARY KEY,
+  kode_barang TEXT NOT NULL,
+  nama_barang TEXT NOT NULL DEFAULT '',
+  rekening_belanja TEXT NOT NULL DEFAULT '',
+  jenis TEXT NOT NULL DEFAULT 'Jasa',
+  satuan TEXT NOT NULL DEFAULT '',
+  harga NUMERIC NOT NULL DEFAULT 0,
+  kode_arkas TEXT NOT NULL DEFAULT '',
+  kategori TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
 -- MIGRASI KOLOM TAMBAHAN (Aman jika sebelumnya sudah pernah menjalankan skema lama)
 -- ============================================================================
 ALTER TABLE public.arapena_schools ADD COLUMN IF NOT EXISTS alamat TEXT NOT NULL DEFAULT '';
@@ -128,6 +156,9 @@ CREATE INDEX IF NOT EXISTS idx_arapena_schools_progress ON public.arapena_school
 CREATE INDEX IF NOT EXISTS idx_arapena_users_npsn ON public.arapena_users (npsn);
 CREATE INDEX IF NOT EXISTS idx_arapena_backup_npsn ON public.arapena_backup (npsn);
 CREATE INDEX IF NOT EXISTS idx_arapena_sync_logs_npsn_time ON public.arapena_sync_logs (npsn, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_arapena_kode_arkas_kode ON public.arapena_kode_arkas (kode);
+CREATE INDEX IF NOT EXISTS idx_arapena_kode_barang_kode ON public.arapena_kode_barang (kode_barang);
+CREATE INDEX IF NOT EXISTS idx_arapena_kode_barang_arkas ON public.arapena_kode_barang (kode_arkas);
 
 -- ============================================================================
 -- TRIGGER OTOMATIS UPDATED_AT
@@ -365,6 +396,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_workspaces TO anon, authe
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_settings TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_backup TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_sync_logs TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_kode_arkas TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_kode_barang TO anon, authenticated;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 GRANT SELECT ON public.arapena_users_safe TO anon, authenticated;
 GRANT SELECT ON public.v_monitoring_sekolah TO anon, authenticated;
@@ -381,6 +414,8 @@ ALTER TABLE public.arapena_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arapena_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arapena_backup ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arapena_sync_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.arapena_kode_arkas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.arapena_kode_barang ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "arapena_schools_anon_all" ON public.arapena_schools;
 CREATE POLICY "arapena_schools_anon_all" ON public.arapena_schools
@@ -405,6 +440,14 @@ CREATE POLICY "arapena_backup_anon_all" ON public.arapena_backup
 
 DROP POLICY IF EXISTS "arapena_sync_logs_anon_all" ON public.arapena_sync_logs;
 CREATE POLICY "arapena_sync_logs_anon_all" ON public.arapena_sync_logs
+  FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "arapena_kode_arkas_anon_all" ON public.arapena_kode_arkas;
+CREATE POLICY "arapena_kode_arkas_anon_all" ON public.arapena_kode_arkas
+  FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "arapena_kode_barang_anon_all" ON public.arapena_kode_barang;
+CREATE POLICY "arapena_kode_barang_anon_all" ON public.arapena_kode_barang
   FOR ALL USING (true) WITH CHECK (true);
 
 -- ============================================================================

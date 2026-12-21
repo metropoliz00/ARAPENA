@@ -398,7 +398,7 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
             </h2>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
               {registeredInfo.savedToDb
-                ? 'Akun Anda telah berhasil disimpan ke database Supabase dan siap digunakan untuk masuk ke ARAPENA.'
+                ? 'Akun Anda telah berhasil disimpan ke database dan siap digunakan untuk masuk ke ARAPENA.'
                 : 'Akun Anda telah dibuat dan siap digunakan untuk masuk ke ARAPENA.'}
             </p>
             {registeredInfo.note && (

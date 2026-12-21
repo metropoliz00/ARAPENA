@@ -108,6 +108,7 @@ import {
   AdminSekolahView,
 } from './views/AdminViews';
 import { AdminArkasView } from './views/AdminArkasView';
+import { AdminBarangView } from './views/AdminBarangView';
 
 const STATE_KEY = 'arapena_state_v2';
 const AUTH_KEY = 'arapena_logged_in';
@@ -619,7 +620,7 @@ export default function App() {
 
     if (savedToDb) {
       notify(
-        `Pendaftaran berhasil! Akun ${targetRole} (${cleanUsername}) tersimpan di database Supabase.`,
+        `Pendaftaran berhasil! Akun ${targetRole} (${cleanUsername}) tersimpan di database.`,
         'success'
       );
       return { ok: true, savedToDb: true };
@@ -808,7 +809,7 @@ export default function App() {
         const res = await pushStateToSupabase(computedState, sbConfig);
         if (res.ok) {
           setSbConnected(true);
-          notify(`Data ${menuLabel} berhasil disimpan ke database Supabase.`, 'success');
+          notify(`Data ${menuLabel} berhasil disimpan ke database.`, 'success');
         } else {
           setSbConnected(false);
           notify(
@@ -1419,39 +1420,11 @@ export default function App() {
   };
 
   const mergedKamusArkas = useMemo(() => {
-    const map = new Map<string, KamusArkasItem>();
-    const customCodes = new Set<string>();
-    for (const k of customKamusArkas) {
-      customCodes.add(k.kode.toLowerCase());
-      map.set(`${k.kode.toLowerCase()}|${k.uraian.toLowerCase()}`, k);
-    }
-    for (const k of KAMUS_KODE_ARKAS) {
-      if (!customCodes.has(k.kode.toLowerCase())) {
-        map.set(`${k.kode.toLowerCase()}|${k.uraian.toLowerCase()}`, k);
-      }
-    }
-    return Array.from(map.values());
+    return customKamusArkas.length > 0 ? customKamusArkas : KAMUS_KODE_ARKAS;
   }, [customKamusArkas]);
 
   const mergedKamusBarang = useMemo(() => {
-    const map = new Map<string, KamusBarangItem>();
-    const customCodes = new Set<string>();
-    for (const b of customKamusBarang) {
-      customCodes.add(b.kodeBarang.toLowerCase());
-      map.set(
-        `${b.kodeBarang.toLowerCase()}|${b.namaBarang.toLowerCase()}|${(b.kodeArkas || '').toLowerCase()}`,
-        b
-      );
-    }
-    for (const b of KAMUS_KODE_BARANG) {
-      if (!customCodes.has(b.kodeBarang.toLowerCase())) {
-        map.set(
-          `${b.kodeBarang.toLowerCase()}|${b.namaBarang.toLowerCase()}|${(b.kodeArkas || '').toLowerCase()}`,
-          b
-        );
-      }
-    }
-    return Array.from(map.values());
+    return customKamusBarang.length > 0 ? customKamusBarang : KAMUS_KODE_BARANG;
   }, [customKamusBarang]);
 
   const syncExistingArkasWithBarang = useCallback(
@@ -1524,35 +1497,72 @@ export default function App() {
     [state.arkas, updateState]
   );
 
+  const replaceItemsByJenis = <T extends { jenis: string }>(
+    existing: T[],
+    incoming: T[]
+  ): { merged: T[]; keptCount: number; keptJenis: string[] } => {
+    const incomingJenis = new Set(incoming.map((it) => it.jenis));
+    const kept = existing.filter((it) => !incomingJenis.has(it.jenis));
+    const keptJenis = Array.from(new Set(kept.map((it) => it.jenis)));
+    return {
+      merged: [...kept, ...incoming],
+      keptCount: kept.length,
+      keptJenis,
+    };
+  };
+
   const handleImportKamusArkas = async (result: ParsedKamusArkasResult) => {
-    setCustomKamusArkas(result.items);
+    const arkasMerge = replaceItemsByJenis(customKamusArkas, result.items);
+    const nextArkas = arkasMerge.merged;
+    const arkasJenis = Array.from(new Set(result.items.map((it) => it.jenis)));
+    setCustomKamusArkas(nextArkas);
     try {
-      localStorage.setItem(CUSTOM_ARKAS_KEY, JSON.stringify(result.items));
+      localStorage.setItem(CUSTOM_ARKAS_KEY, JSON.stringify(nextArkas));
     } catch {
-      // Ignore storage quota errors
+      // Abaikan jika melebihi batas localStorage; database tetap menyimpan semua baris
     }
+
+    let nextBarang = customKamusBarang;
+    const barangJenis =
+      result.barangItems.length > 0
+        ? Array.from(new Set(result.barangItems.map((it) => it.jenis)))
+        : [];
     if (result.barangItems.length > 0) {
-      setCustomKamusBarang(result.barangItems);
+      const barangMerge = replaceItemsByJenis(customKamusBarang, result.barangItems);
+      nextBarang = barangMerge.merged;
+      setCustomKamusBarang(nextBarang);
       try {
-        localStorage.setItem(CUSTOM_BARANG_KEY, JSON.stringify(result.barangItems));
+        localStorage.setItem(CUSTOM_BARANG_KEY, JSON.stringify(nextBarang));
       } catch {
-        // Ignore storage quota errors
+        // Abaikan jika melebihi batas localStorage; database tetap menyimpan semua baris
       }
-      syncExistingArkasWithBarang(result.barangItems, result.items);
+      syncExistingArkasWithBarang(nextBarang, nextArkas);
     }
 
     const tahunAktif = state.adminSettings.tahun || '2026';
-    const arkasRes = await saveReferensiToSupabase('arkas', result.items, sbConfig, tahunAktif);
+    const arkasRes = await saveReferensiToSupabase('arkas', nextArkas, sbConfig, tahunAktif, {
+      onlyJenis: arkasJenis,
+      rowsToInsert: result.items,
+    });
     const barangRes =
       result.barangItems.length > 0
-        ? await saveReferensiToSupabase('barang', result.barangItems, sbConfig, tahunAktif)
+        ? await saveReferensiToSupabase('barang', nextBarang, sbConfig, tahunAktif, {
+            onlyJenis: barangJenis,
+            rowsToInsert: result.barangItems,
+          })
         : { ok: true, message: '' };
 
     const barangMsg =
       result.barangItems.length > 0 ? ` & ${result.barangItems.length} Kode Barang` : '';
+    const keptNote =
+      arkasMerge.keptCount > 0
+        ? ` Data ${arkasMerge.keptJenis.join(' & ')} (${arkasMerge.keptCount} kode) tetap tersimpan — total ${nextArkas.length} kode.`
+        : '';
+    const dupNote =
+      result.duplicateCount > 0 ? ` (${result.duplicateCount} baris duplikat identik dilewati)` : '';
     if (arkasRes.ok && barangRes.ok) {
       notify(
-        `Berhasil menyimpan ${result.items.length} kode ARKAS${barangMsg} (${result.modalCount} Modal, ${result.jasaCount} Jasa, ${result.pegawaiCount} Pegawai) ke database Supabase.`
+        `Berhasil menyimpan ${result.items.length} kode ARKAS${barangMsg} (${result.modalCount} Modal, ${result.jasaCount} Jasa, ${result.pegawaiCount} Pegawai) ke database.${keptNote}${dupNote}`
       );
     } else {
       const errDetail = !arkasRes.ok ? arkasRes.message : barangRes.message;
@@ -1581,26 +1591,40 @@ export default function App() {
   };
 
   const handleImportKamusBarang = async (result: ParsedKamusBarangResult) => {
-    setCustomKamusBarang(result.items);
+    const barangMerge = replaceItemsByJenis(customKamusBarang, result.items);
+    const nextBarang = barangMerge.merged;
+    const uploadedJenis = Array.from(new Set(result.items.map((it) => it.jenis)));
+    setCustomKamusBarang(nextBarang);
     try {
-      localStorage.setItem(CUSTOM_BARANG_KEY, JSON.stringify(result.items));
+      localStorage.setItem(CUSTOM_BARANG_KEY, JSON.stringify(nextBarang));
     } catch {
-      // Ignore storage quota errors
+      // Abaikan jika melebihi batas localStorage; database tetap menyimpan semua baris
     }
 
-    const syncedCount = syncExistingArkasWithBarang(result.items, mergedKamusArkas);
+    const syncedCount = syncExistingArkasWithBarang(nextBarang, mergedKamusArkas);
     const tahunAktif = state.adminSettings.tahun || '2026';
-    const dbRes = await saveReferensiToSupabase('barang', result.items, sbConfig, tahunAktif);
+    const dbRes = await saveReferensiToSupabase('barang', nextBarang, sbConfig, tahunAktif, {
+      onlyJenis: uploadedJenis,
+      rowsToInsert: result.items,
+    });
     const syncNote =
       syncedCount > 0 ? ` ${syncedCount} kegiatan ARKAS otomatis disesuaikan.` : '';
+    const keptNote =
+      barangMerge.keptCount > 0
+        ? ` Data ${barangMerge.keptJenis.join(' & ')} (${barangMerge.keptCount} kode) tetap tersimpan — total ${nextBarang.length} kode.`
+        : '';
+    const skipParts: string[] = [];
+    if (result.duplicateCount > 0) skipParts.push(`${result.duplicateCount} duplikat identik`);
+    if (result.skippedCount > 0) skipParts.push(`${result.skippedCount} baris kode/nama kosong`);
+    const skipNote = skipParts.length > 0 ? ` (${skipParts.join(', ')} dilewati)` : '';
 
     if (dbRes.ok) {
       notify(
-        `Berhasil menyimpan ${result.items.length} Kode Barang (${result.modalCount} Modal, ${result.jasaCount} Jasa, ${result.pegawaiCount} Pegawai) ke database Supabase.${syncNote}`
+        `Berhasil menyimpan ${result.items.length} Kode Barang (${result.modalCount} Modal, ${result.jasaCount} Jasa, ${result.pegawaiCount} Pegawai) ke database.${keptNote}${skipNote}${syncNote}`
       );
     } else {
       notify(
-        `Gagal menyimpan Kode Barang ke database Supabase: ${dbRes.message}. Data saat ini hanya tersimpan di perangkat lokal.${syncNote}`,
+        `Gagal menyimpan Kode Barang ke database Supabase: ${dbRes.message}. Data saat ini hanya tersimpan di perangkat lokal.${keptNote}${skipNote}${syncNote}`,
         'error'
       );
     }
@@ -1621,6 +1645,47 @@ export default function App() {
       }
     }
     notify('Referensi Kode Barang dikembalikan ke daftar bawaan.', 'info');
+  };
+
+  const handleSaveKamusArkasList = async (items: KamusArkasItem[], label: string) => {
+    setCustomKamusArkas(items);
+    try {
+      localStorage.setItem(CUSTOM_ARKAS_KEY, JSON.stringify(items));
+    } catch {
+      // Ignore storage quota errors
+    }
+    const tahunAktif = state.adminSettings.tahun || '2026';
+    const dbRes = await saveReferensiToSupabase('arkas', items, sbConfig, tahunAktif);
+    if (dbRes.ok) {
+      notify(`${label} dan tersimpan di database.`);
+    } else {
+      notify(
+        `${label} secara lokal, tetapi gagal menyimpan ke database Supabase (${dbRes.message}).`,
+        'error'
+      );
+    }
+  };
+
+  const handleSaveKamusBarangList = async (items: KamusBarangItem[], label: string) => {
+    setCustomKamusBarang(items);
+    try {
+      localStorage.setItem(CUSTOM_BARANG_KEY, JSON.stringify(items));
+    } catch {
+      // Ignore storage quota errors
+    }
+    const syncedCount = syncExistingArkasWithBarang(items, mergedKamusArkas);
+    const tahunAktif = state.adminSettings.tahun || '2026';
+    const dbRes = await saveReferensiToSupabase('barang', items, sbConfig, tahunAktif);
+    const syncNote =
+      syncedCount > 0 ? ` ${syncedCount} kegiatan ARKAS otomatis disesuaikan.` : '';
+    if (dbRes.ok) {
+      notify(`${label} dan tersimpan di database.${syncNote}`);
+    } else {
+      notify(
+        `${label} secara lokal, tetapi gagal menyimpan ke database Supabase (${dbRes.message}).${syncNote}`,
+        'error'
+      );
+    }
   };
 
   const handleSendRktToArkas = (item: RktItem) => {
@@ -2014,7 +2079,7 @@ export default function App() {
         return false;
       }
       await handleRefreshUsers();
-      notify('Akun pengguna berhasil disimpan ke database Supabase.', 'success');
+      notify('Akun pengguna berhasil disimpan ke database.', 'success');
       return true;
     }
 
@@ -2134,7 +2199,7 @@ export default function App() {
 
         <main
           key={activePage}
-          className="flex-1 min-w-0 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-10 max-w-7xl w-full mx-auto print-container animate-fade-in"
+          className="flex-1 min-w-0 px-3 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-4 sm:pt-5 sm:pb-8 w-full max-w-none print-container animate-fade-in"
         >
           {activePage === 'dashboard' && (
             <DashboardView
@@ -2345,14 +2410,23 @@ export default function App() {
           {activePage === 'admin-arkas' && (
             <AdminArkasView
               tahun={state.adminSettings.tahun || '2026'}
-              arkasItems={mergedKamusArkas}
-              customArkasCount={customKamusArkas.length}
-              barangItems={mergedKamusBarang}
-              customBarangCount={customKamusBarang.length}
-              onImportArkas={handleImportKamusArkas}
-              onResetArkas={handleResetKamusArkas}
-              onImportBarang={handleImportKamusBarang}
-              onResetBarang={handleResetKamusBarang}
+              items={mergedKamusArkas}
+              customCount={customKamusArkas.length}
+              onImportExcel={handleImportKamusArkas}
+              onSaveItems={handleSaveKamusArkasList}
+              onReset={handleResetKamusArkas}
+              onImportError={(msg) => notify(msg, 'error')}
+            />
+          )}
+
+          {activePage === 'admin-barang' && (
+            <AdminBarangView
+              tahun={state.adminSettings.tahun || '2026'}
+              items={mergedKamusBarang}
+              customCount={customKamusBarang.length}
+              onImportExcel={handleImportKamusBarang}
+              onSaveItems={handleSaveKamusBarangList}
+              onReset={handleResetKamusBarang}
               onImportError={(msg) => notify(msg, 'error')}
             />
           )}

@@ -356,7 +356,7 @@ export async function pushStateToSupabase(
 
     return {
       ok: true,
-      message: `Data (${schoolRows.length} sekolah & ruang kerja ${state.school.name}) berhasil disimpan ke Supabase.`,
+      message: `Data (${schoolRows.length} sekolah & ruang kerja ${state.school.name}) berhasil disimpan ke database.`,
       timestamp: now,
     };
   } catch (err) {
@@ -396,7 +396,7 @@ export async function pullStateFromSupabase(
           role: currentState.school.role,
         },
       };
-      return { ok: true, message: 'Data berhasil dimuat dari arapena_backup Supabase.', state: merged };
+      return { ok: true, message: 'Data berhasil dimuat dari database.', state: merged };
     }
 
     const [schoolsRes, workspacesRes, settingsRes, usersRes] = await Promise.all([
@@ -558,7 +558,7 @@ export async function pullStateFromSupabase(
 
     return {
       ok: true,
-      message: `Data (${adminSchools.length} sekolah) berhasil dimuat dari Supabase.`,
+      message: `Data (${adminSchools.length} sekolah) berhasil dimuat dari database.`,
       state: merged,
     };
   } catch (err) {
@@ -575,7 +575,7 @@ export async function deleteSchoolFromSupabase(
   try {
     const { error } = await client.from('arapena_schools').delete().eq('npsn', npsn);
     if (error) throw error;
-    return { ok: true, message: `Sekolah NPSN ${npsn} dihapus dari Supabase.` };
+    return { ok: true, message: `Sekolah NPSN ${npsn} dihapus dari database.` };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };
   }
@@ -700,7 +700,7 @@ export async function saveSupabaseUser(
     return {
       ok: true,
       id: res.id,
-      message: res.message || 'Akun pengguna berhasil disimpan ke Supabase.',
+      message: res.message || 'Akun pengguna berhasil disimpan ke database.',
     };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };
@@ -836,7 +836,7 @@ export async function registerSchoolAndUserInSupabase(
     return {
       ok: true,
       id: userRes.id,
-      message: 'Akun berhasil didaftarkan dan tersimpan di database Supabase.',
+      message: 'Akun berhasil didaftarkan dan tersimpan di database.',
     };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };
@@ -852,7 +852,7 @@ export async function deleteSupabaseUser(
   try {
     const { error } = await client.rpc('arapena_delete_user', { p_id: id });
     if (error) throw error;
-    return { ok: true, message: 'Akun pengguna dihapus dari Supabase.' };
+    return { ok: true, message: 'Akun pengguna dihapus dari database.' };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };
   }
@@ -910,11 +910,78 @@ function isMissingSchemaColumnError(err: unknown): boolean {
   return /column .* does not exist|Could not find the .* column|schema cache/i.test(msg);
 }
 
+function isMissingTableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const code =
+    err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    /PGRST205|relation .* does not exist|Could not find the table/i.test(msg)
+  );
+}
+
+const REF_BATCH_SIZE = 500;
+const REF_INSERT_CONCURRENCY = 4;
+const REF_PAGE_SIZE = 1000;
+const REF_FETCH_CONCURRENCY = 6;
+const REF_MAX_RETRIES = 2;
+
+export interface SaveReferensiOptions {
+  onlyJenis?: string[];
+  rowsToInsert?: KamusBarangItem[] | KamusArkasItem[];
+}
+
+function mapBarangRow(b: KamusBarangItem, now: string): Record<string, unknown> {
+  return {
+    kode_barang: (b.kodeBarang || '').trim(),
+    nama_barang: (b.namaBarang || '').trim(),
+    rekening_belanja: (b.rekeningBelanja || '').trim(),
+    jenis: b.jenis || 'Jasa',
+    satuan: (b.satuan || '').trim(),
+    harga: Number(b.harga) || 0,
+    kode_arkas: (b.kodeArkas || '').trim(),
+    kategori: (b.kategori || '').trim(),
+    updated_at: now,
+  };
+}
+
+function mapArkasRow(a: KamusArkasItem, now: string): Record<string, unknown> {
+  return {
+    kode: (a.kode || '').trim(),
+    snp: (a.snp || '').trim(),
+    komponen: (a.komponen || '').trim(),
+    jenis: a.jenis || 'Jasa',
+    uraian: (a.uraian || '').trim(),
+    satuan: (a.satuan || '').trim(),
+    harga: Number(a.harga) || 0,
+    updated_at: now,
+  };
+}
+
+async function insertChunkWithRetry(
+  client: SupabaseClient,
+  table: 'arapena_kode_barang' | 'arapena_kode_arkas',
+  chunk: Array<Record<string, unknown>>
+): Promise<unknown> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt <= REF_MAX_RETRIES; attempt++) {
+    const { error } = await client.from(table).insert(chunk);
+    if (!error) return null;
+    lastErr = error;
+    if (attempt < REF_MAX_RETRIES) {
+      await new Promise((res) => setTimeout(res, 400 * (attempt + 1)));
+    }
+  }
+  return lastErr;
+}
+
 export async function saveReferensiToSupabase(
   kind: 'barang' | 'arkas',
   items: KamusBarangItem[] | KamusArkasItem[],
   config: SupabaseConfig,
-  tahun = '2026'
+  tahun = '2026',
+  options?: SaveReferensiOptions
 ): Promise<{ ok: boolean; message: string; updatedAt?: string }> {
   if (!config.url.trim() || !config.anonKey.trim()) {
     return {
@@ -928,11 +995,59 @@ export async function saveReferensiToSupabase(
   }
 
   const now = new Date().toISOString();
+  const dedicatedTable = kind === 'barang' ? 'arapena_kode_barang' : 'arapena_kode_arkas';
   const column = kind === 'barang' ? 'kamus_barang' : 'kamus_arkas';
   const backupId = kind === 'barang' ? REF_BARANG_BACKUP_ID : REF_ARKAS_BACKUP_ID;
   const label = kind === 'barang' ? 'Kode Barang Modal & Jasa' : 'Kode ARKAS';
 
-  // Prioritas 1: Simpan ke kolom dedicated pada arapena_settings (mode normalized)
+  // Prioritas 1: Simpan ke tabel dedicated arapena_kode_barang / arapena_kode_arkas
+  try {
+    const useSelective =
+      Boolean(options?.onlyJenis?.length) && Array.isArray(options?.rowsToInsert);
+    const { error: delErr } = useSelective
+      ? await client.from(dedicatedTable).delete().in('jenis', options!.onlyJenis!)
+      : await client.from(dedicatedTable).delete().gte('id', 0);
+
+    if (!delErr) {
+      const targetItems = useSelective ? options!.rowsToInsert! : items;
+      const rows: Array<Record<string, unknown>> =
+        kind === 'barang'
+          ? (targetItems as KamusBarangItem[]).map((b) => mapBarangRow(b, now))
+          : (targetItems as KamusArkasItem[]).map((a) => mapArkasRow(a, now));
+
+      const chunks: Array<Array<Record<string, unknown>>> = [];
+      for (let i = 0; i < rows.length; i += REF_BATCH_SIZE) {
+        const chunk = rows.slice(i, i + REF_BATCH_SIZE);
+        if (chunk.length > 0) chunks.push(chunk);
+      }
+
+      for (let i = 0; i < chunks.length; i += REF_INSERT_CONCURRENCY) {
+        const wave = chunks.slice(i, i + REF_INSERT_CONCURRENCY);
+        const results = await Promise.all(
+          wave.map((chunk) => insertChunkWithRetry(client, dedicatedTable, chunk))
+        );
+        const failedErr = results.find((e) => e !== null);
+        if (failedErr) {
+          return { ok: false, message: formatSupabaseError(failedErr) };
+        }
+      }
+
+      return {
+        ok: true,
+        message: `${items.length} referensi ${label} tersimpan di database.`,
+        updatedAt: now,
+      };
+    }
+    if (!isMissingTableError(delErr)) {
+      return { ok: false, message: formatSupabaseError(delErr) };
+    }
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      return { ok: false, message: formatSupabaseError(err) };
+    }
+  }
+
+  // Prioritas 2: Simpan ke kolom dedicated pada arapena_settings (mode normalized)
   if (config.mode === 'normalized') {
     try {
       const { error } = await client.from('arapena_settings').upsert(
@@ -946,12 +1061,11 @@ export async function saveReferensiToSupabase(
       if (!error) {
         return {
           ok: true,
-          message: `${items.length} referensi ${label} tersimpan di database Supabase.`,
+          message: `${items.length} referensi ${label} tersimpan di database.`,
           updatedAt: now,
         };
       }
       if (!isMissingSchemaColumnError(error)) {
-        // Lanjut coba fallback arapena_backup hanya jika kolom belum ada; jika error lain laporkan
         return { ok: false, message: formatSupabaseError(error) };
       }
     } catch (err) {
@@ -961,7 +1075,7 @@ export async function saveReferensiToSupabase(
     }
   }
 
-  // Fallback kompatibel: simpan ke tabel arapena_backup (tanpa perlu migrasi manual)
+  // Prioritas 3 (fallback kompatibel): simpan ke tabel arapena_backup
   try {
     const { error } = await client.from('arapena_backup').upsert(
       {
@@ -979,12 +1093,95 @@ export async function saveReferensiToSupabase(
     }
     return {
       ok: true,
-      message: `${items.length} referensi ${label} tersimpan di database Supabase.`,
+      message: `${items.length} referensi ${label} tersimpan di database.`,
       updatedAt: now,
     };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };
   }
+}
+
+async function fetchReferensiPageWithRetry(
+  client: SupabaseClient,
+  table: 'arapena_kode_arkas' | 'arapena_kode_barang',
+  from: number,
+  to: number
+): Promise<{ rows: Array<Record<string, unknown>>; error: unknown }> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt <= REF_MAX_RETRIES; attempt++) {
+    const { data, error } = await client
+      .from(table)
+      .select('*')
+      .order('id', { ascending: true })
+      .range(from, to);
+    if (!error) {
+      return {
+        rows: Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [],
+        error: null,
+      };
+    }
+    lastErr = error;
+    if (attempt < REF_MAX_RETRIES) {
+      await new Promise((res) => setTimeout(res, 350 * (attempt + 1)));
+    }
+  }
+  return { rows: [], error: lastErr };
+}
+
+async function fetchAllReferensiRows(
+  client: SupabaseClient,
+  table: 'arapena_kode_arkas' | 'arapena_kode_barang'
+): Promise<{ rows: Array<Record<string, unknown>>; error: unknown }> {
+  // Cek jumlah baris total agar seluruh halaman bisa dimuat paralel jauh lebih cepat
+  const { count, error: countErr } = await client
+    .from(table)
+    .select('id', { count: 'exact', head: true });
+
+  if (countErr) {
+    return { rows: [], error: countErr };
+  }
+
+  if (typeof count === 'number' && count === 0) {
+    return { rows: [], error: null };
+  }
+
+  if (typeof count === 'number' && count > 0) {
+    const offsets: number[] = [];
+    for (let from = 0; from < count; from += REF_PAGE_SIZE) {
+      offsets.push(from);
+    }
+
+    const allRows: Array<Record<string, unknown>> = [];
+    for (let i = 0; i < offsets.length; i += REF_FETCH_CONCURRENCY) {
+      const wave = offsets.slice(i, i + REF_FETCH_CONCURRENCY);
+      const results = await Promise.all(
+        wave.map((from) =>
+          fetchReferensiPageWithRetry(client, table, from, from + REF_PAGE_SIZE - 1)
+        )
+      );
+      for (const res of results) {
+        if (res.error) {
+          return { rows: [], error: res.error };
+        }
+        allRows.push(...res.rows);
+      }
+    }
+    return { rows: allRows, error: null };
+  }
+
+  // Fallback sekuensial bila server tidak mengembalikan count
+  const allRows: Array<Record<string, unknown>> = [];
+  let from = 0;
+  while (true) {
+    const res = await fetchReferensiPageWithRetry(client, table, from, from + REF_PAGE_SIZE - 1);
+    if (res.error) {
+      return { rows: [], error: res.error };
+    }
+    if (res.rows.length === 0) break;
+    allRows.push(...res.rows);
+    from += res.rows.length;
+  }
+  return { rows: allRows, error: null };
 }
 
 export async function loadReferensiFromSupabase(config: SupabaseConfig): Promise<{
@@ -1001,7 +1198,43 @@ export async function loadReferensiFromSupabase(config: SupabaseConfig): Promise
   let barangItems: KamusBarangItem[] | undefined;
   let arkasItems: KamusArkasItem[] | undefined;
 
-  if (config.mode === 'normalized') {
+  // Prioritas 1: Muat SEMUA baris dari tabel dedicated arapena_kode_arkas & arapena_kode_barang (tanpa batas 1.000 baris)
+  try {
+    const [arkasRes, barangRes] = await Promise.all([
+      fetchAllReferensiRows(client, 'arapena_kode_arkas'),
+      fetchAllReferensiRows(client, 'arapena_kode_barang'),
+    ]);
+
+    if (!arkasRes.error && arkasRes.rows.length > 0) {
+      arkasItems = arkasRes.rows.map((row: Record<string, unknown>) => ({
+        kode: String(row.kode || ''),
+        snp: String(row.snp || ''),
+        komponen: String(row.komponen || ''),
+        jenis: (row.jenis === 'Modal' || row.jenis === 'Pegawai' ? row.jenis : 'Jasa') as KamusArkasItem['jenis'],
+        uraian: String(row.uraian || ''),
+        satuan: row.satuan ? String(row.satuan) : undefined,
+        harga: Number(row.harga) > 0 ? Number(row.harga) : undefined,
+      }));
+    }
+
+    if (!barangRes.error && barangRes.rows.length > 0) {
+      barangItems = barangRes.rows.map((row: Record<string, unknown>) => ({
+        kodeBarang: String(row.kode_barang || ''),
+        namaBarang: String(row.nama_barang || ''),
+        rekeningBelanja: row.rekening_belanja ? String(row.rekening_belanja) : undefined,
+        jenis: (row.jenis === 'Modal' || row.jenis === 'Pegawai' ? row.jenis : 'Jasa') as KamusBarangItem['jenis'],
+        satuan: row.satuan ? String(row.satuan) : undefined,
+        harga: Number(row.harga) > 0 ? Number(row.harga) : undefined,
+        kodeArkas: row.kode_arkas ? String(row.kode_arkas) : undefined,
+        kategori: row.kategori ? String(row.kategori) : undefined,
+      }));
+    }
+  } catch {
+    // Lanjut cek arapena_settings & arapena_backup di bawah
+  }
+
+  // Prioritas 2: Muat dari arapena_settings jika belum terisi dari tabel dedicated
+  if ((!barangItems || !arkasItems) && config.mode === 'normalized') {
     try {
       const { data, error } = await client
         .from('arapena_settings')
@@ -1010,10 +1243,10 @@ export async function loadReferensiFromSupabase(config: SupabaseConfig): Promise
         .maybeSingle();
       if (!error && data) {
         const rec = data as Record<string, unknown>;
-        if (Array.isArray(rec.kamus_barang) && rec.kamus_barang.length > 0) {
+        if (!barangItems && Array.isArray(rec.kamus_barang) && rec.kamus_barang.length > 0) {
           barangItems = rec.kamus_barang as KamusBarangItem[];
         }
-        if (Array.isArray(rec.kamus_arkas) && rec.kamus_arkas.length > 0) {
+        if (!arkasItems && Array.isArray(rec.kamus_arkas) && rec.kamus_arkas.length > 0) {
           arkasItems = rec.kamus_arkas as KamusArkasItem[];
         }
       }
@@ -1022,7 +1255,7 @@ export async function loadReferensiFromSupabase(config: SupabaseConfig): Promise
     }
   }
 
-  // Cek fallback arapena_backup jika belum terisi dari arapena_settings
+  // Prioritas 3: Fallback arapena_backup
   if (!barangItems || !arkasItems) {
     try {
       const { data, error } = await client
@@ -1063,10 +1296,20 @@ export async function clearReferensiFromSupabase(
   const client = getSupabaseClient(config);
   if (!client) return { ok: false, message: 'Klien Supabase gagal dibuat.' };
 
+  const dedicatedTable = kind === 'barang' ? 'arapena_kode_barang' : 'arapena_kode_arkas';
   const column = kind === 'barang' ? 'kamus_barang' : 'kamus_arkas';
   const backupId = kind === 'barang' ? REF_BARANG_BACKUP_ID : REF_ARKAS_BACKUP_ID;
   const label = kind === 'barang' ? 'Kode Barang' : 'Kode ARKAS';
   let hadError: unknown = null;
+
+  try {
+    const { error } = await client.from(dedicatedTable).delete().gte('id', 0);
+    if (error && !isMissingTableError(error)) {
+      hadError = error;
+    }
+  } catch (err) {
+    if (!isMissingTableError(err)) hadError = err;
+  }
 
   if (config.mode === 'normalized') {
     try {
@@ -1075,20 +1318,20 @@ export async function clearReferensiFromSupabase(
         .update({ [column]: null, updated_at: new Date().toISOString() })
         .eq('id', 'global');
       if (error && !isMissingSchemaColumnError(error)) {
-        hadError = error;
+        hadError = hadError || error;
       }
     } catch (err) {
-      if (!isMissingSchemaColumnError(err)) hadError = err;
+      if (!isMissingSchemaColumnError(err)) hadError = hadError || err;
     }
   }
 
   try {
     const { error } = await client.from('arapena_backup').delete().eq('id', backupId);
-    if (error && !/relation .* does not exist/i.test(error.message)) {
+    if (error && !isMissingTableError(error)) {
       hadError = hadError || error;
     }
   } catch (err) {
-    hadError = hadError || err;
+    if (!isMissingTableError(err)) hadError = hadError || err;
   }
 
   if (hadError) {
@@ -1096,6 +1339,6 @@ export async function clearReferensiFromSupabase(
   }
   return {
     ok: true,
-    message: `Referensi ${label} di database Supabase dikembalikan ke bawaan.`,
+    message: `Referensi ${label} di database dikembalikan ke bawaan.`,
   };
 }

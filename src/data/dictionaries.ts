@@ -151,7 +151,11 @@ export const PAGE_META: Record<PageId, { title: string; subtitle: string }> = {
   },
   'admin-arkas': {
     title: 'Referensi Kode ARKAS',
-    subtitle: 'Daftar referensi kode kegiatan ARKAS dan kode barang Modal/Jasa',
+    subtitle: 'Daftar referensi kode kegiatan ARKAS berdasarkan SNP dan komponen',
+  },
+  'admin-barang': {
+    title: 'Kode Barang Modal & Jasa',
+    subtitle: 'Daftar referensi kode barang Modal, Jasa, dan rekening belanja',
   },
   'admin-pengaturan': {
     title: 'Pengaturan Sistem',
@@ -422,6 +426,7 @@ export const ROLE_ALLOWED_PAGES: Record<string, PageId[]> = {
     'admin-sekolah',
     'admin-monitoring',
     'admin-arkas',
+    'admin-barang',
     'admin-pengaturan',
     'cadangan',
   ],
@@ -745,11 +750,43 @@ BEGIN
 END;
 $$;
 
+-- TABEL DEDICATED REFERENSI KODE ARKAS & KODE BARANG MODAL/JASA
+CREATE TABLE IF NOT EXISTS public.arapena_kode_arkas (
+  id BIGSERIAL PRIMARY KEY,
+  kode TEXT NOT NULL,
+  snp TEXT NOT NULL DEFAULT '',
+  komponen TEXT NOT NULL DEFAULT '',
+  jenis TEXT NOT NULL DEFAULT 'Jasa',
+  uraian TEXT NOT NULL DEFAULT '',
+  satuan TEXT NOT NULL DEFAULT '',
+  harga NUMERIC NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.arapena_kode_barang (
+  id BIGSERIAL PRIMARY KEY,
+  kode_barang TEXT NOT NULL,
+  nama_barang TEXT NOT NULL DEFAULT '',
+  rekening_belanja TEXT NOT NULL DEFAULT '',
+  jenis TEXT NOT NULL DEFAULT 'Jasa',
+  satuan TEXT NOT NULL DEFAULT '',
+  harga NUMERIC NOT NULL DEFAULT 0,
+  kode_arkas TEXT NOT NULL DEFAULT '',
+  kategori TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_arapena_kode_arkas_kode ON public.arapena_kode_arkas (kode);
+CREATE INDEX IF NOT EXISTS idx_arapena_kode_barang_kode ON public.arapena_kode_barang (kode_barang);
+CREATE INDEX IF NOT EXISTS idx_arapena_kode_barang_arkas ON public.arapena_kode_barang (kode_arkas);
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_schools TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_workspaces TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_settings TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_backup TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_sync_logs TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_kode_arkas TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.arapena_kode_barang TO anon, authenticated;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 GRANT SELECT ON public.arapena_users_safe TO anon, authenticated;
 GRANT SELECT ON public.v_monitoring_sekolah TO anon, authenticated;
@@ -764,6 +801,8 @@ ALTER TABLE public.arapena_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arapena_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arapena_backup ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arapena_sync_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.arapena_kode_arkas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.arapena_kode_barang ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "arapena_schools_anon_all" ON public.arapena_schools;
 CREATE POLICY "arapena_schools_anon_all" ON public.arapena_schools FOR ALL USING (true) WITH CHECK (true);
@@ -777,6 +816,10 @@ DROP POLICY IF EXISTS "arapena_backup_anon_all" ON public.arapena_backup;
 CREATE POLICY "arapena_backup_anon_all" ON public.arapena_backup FOR ALL USING (true) WITH CHECK (true);
 DROP POLICY IF EXISTS "arapena_sync_logs_anon_all" ON public.arapena_sync_logs;
 CREATE POLICY "arapena_sync_logs_anon_all" ON public.arapena_sync_logs FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "arapena_kode_arkas_anon_all" ON public.arapena_kode_arkas;
+CREATE POLICY "arapena_kode_arkas_anon_all" ON public.arapena_kode_arkas FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "arapena_kode_barang_anon_all" ON public.arapena_kode_barang;
+CREATE POLICY "arapena_kode_barang_anon_all" ON public.arapena_kode_barang FOR ALL USING (true) WITH CHECK (true);
 
 -- SEED PENGATURAN & AKUN ADMIN AWAL (Tanpa Data Dummy Sekolah)
 INSERT INTO public.arapena_settings (id, tahun, instansi, pengumuman)

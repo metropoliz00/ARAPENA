@@ -70,7 +70,7 @@ export function SekolahView({
   const missingSavedFields = getMissingSchoolFields(school);
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 max-w-4xl overflow-hidden animate-fade-in">
+    <div className="bg-white rounded-xl border border-slate-200 w-full overflow-hidden animate-fade-in">
       <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 bg-slate-50/70">
         <h2 className="text-base font-bold text-slate-900">Profil Satuan Pendidikan</h2>
         <p className="text-xs text-slate-500 mt-0.5">
