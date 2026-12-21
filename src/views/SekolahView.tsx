@@ -71,7 +71,7 @@ export function SekolahView({
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 max-w-4xl overflow-hidden animate-fade-in">
-      <div className="px-6 py-5 border-b border-slate-200 bg-slate-50/70">
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 bg-slate-50/70">
         <h2 className="text-base font-bold text-slate-900">Profil Satuan Pendidikan</h2>
         <p className="text-xs text-slate-500 mt-0.5">
           Identitas sekolah yang digunakan secara otomatis pada seluruh dokumen laporan PBD,
@@ -79,7 +79,7 @@ export function SekolahView({
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 space-y-6">
+      <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-6">
         {missingSavedFields.length > 0 ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-900">
             <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />

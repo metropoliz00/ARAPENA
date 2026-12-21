@@ -135,7 +135,7 @@ export function UploadView({
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`flex flex-col items-center justify-center w-full h-56 border-2 border-dashed rounded-xl transition-colors cursor-pointer p-6 text-center ${
+          className={`flex flex-col items-center justify-center w-full min-h-[12rem] sm:h-56 border-2 border-dashed rounded-xl transition-colors cursor-pointer p-4 sm:p-6 text-center ${
             dragging
               ? 'border-brand-600 bg-brand-50'
               : 'border-slate-300 bg-slate-50/70 hover:border-brand-500 hover:bg-brand-50/40'

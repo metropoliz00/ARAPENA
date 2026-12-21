@@ -16,6 +16,7 @@ export type PageId =
   | 'cadangan'
   | 'admin-sekolah'
   | 'admin-monitoring'
+  | 'admin-arkas'
   | 'admin-pengaturan';
 
 export type ReportType = 'ringkasan' | 'laporan-rapor' | 'indikator' | 'benahi' | 'arkas';

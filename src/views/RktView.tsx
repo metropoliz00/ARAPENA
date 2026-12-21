@@ -142,7 +142,7 @@ export function RktView({
           <>
             {/* Tier 2: Filter & Alat Ekspor */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto">
                 {(
                   [
                     { id: 'ALL', label: `Semua (${orderedItems.length})` },
@@ -510,8 +510,8 @@ export function RktView({
                     key={r.id}
                     className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-3 text-xs"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                         <span className="font-mono font-semibold text-slate-500 tabular-nums">
                           #{idx + 1} · {r.kodeIndikator || '-'} ·{' '}
                           {isCosted ? 'Berbiaya' : 'Tidak Berbiaya'}
@@ -520,7 +520,7 @@ export function RktView({
                           Skor: {r.skorCapaian} ({r.capaian}) · {r.perubahanSkor}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 shrink-0">
                         {isCosted && (
                           <button
                             type="button"

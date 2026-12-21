@@ -3,6 +3,8 @@ import type {
   AdminSchool,
   AppState,
   AppUserAccount,
+  KamusArkasItem,
+  KamusBarangItem,
   SchoolWorkspace,
   SupabaseConfig,
   SupabaseSyncLog,
@@ -755,4 +757,202 @@ export async function listSupabaseBackups(config: SupabaseConfig): Promise<
   } catch {
     return [];
   }
+}
+
+const REF_BARANG_BACKUP_ID = 'ref_kamus_barang_global';
+const REF_ARKAS_BACKUP_ID = 'ref_kamus_arkas_global';
+
+function isMissingSchemaColumnError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String((err as { message?: string })?.message || err || '');
+  return /column .* does not exist|Could not find the .* column|schema cache/i.test(msg);
+}
+
+export async function saveReferensiToSupabase(
+  kind: 'barang' | 'arkas',
+  items: KamusBarangItem[] | KamusArkasItem[],
+  config: SupabaseConfig,
+  tahun = '2026'
+): Promise<{ ok: boolean; message: string; updatedAt?: string }> {
+  if (!config.url.trim() || !config.anonKey.trim()) {
+    return {
+      ok: false,
+      message: 'Koneksi database Supabase belum dikonfigurasi.',
+    };
+  }
+  const client = getSupabaseClient(config);
+  if (!client) {
+    return { ok: false, message: 'Klien Supabase gagal dibuat.' };
+  }
+
+  const now = new Date().toISOString();
+  const column = kind === 'barang' ? 'kamus_barang' : 'kamus_arkas';
+  const backupId = kind === 'barang' ? REF_BARANG_BACKUP_ID : REF_ARKAS_BACKUP_ID;
+  const label = kind === 'barang' ? 'Kode Barang Modal & Jasa' : 'Kode ARKAS';
+
+  // Prioritas 1: Simpan ke kolom dedicated pada arapena_settings (mode normalized)
+  if (config.mode === 'normalized') {
+    try {
+      const { error } = await client.from('arapena_settings').upsert(
+        {
+          id: 'global',
+          [column]: items,
+          updated_at: now,
+        },
+        { onConflict: 'id' }
+      );
+      if (!error) {
+        return {
+          ok: true,
+          message: `${items.length} referensi ${label} tersimpan di database Supabase.`,
+          updatedAt: now,
+        };
+      }
+      if (!isMissingSchemaColumnError(error)) {
+        // Lanjut coba fallback arapena_backup hanya jika kolom belum ada; jika error lain laporkan
+        return { ok: false, message: formatSupabaseError(error) };
+      }
+    } catch (err) {
+      if (!isMissingSchemaColumnError(err)) {
+        return { ok: false, message: formatSupabaseError(err) };
+      }
+    }
+  }
+
+  // Fallback kompatibel: simpan ke tabel arapena_backup (tanpa perlu migrasi manual)
+  try {
+    const { error } = await client.from('arapena_backup').upsert(
+      {
+        id: backupId,
+        npsn: 'global',
+        school_name: `Referensi ${label}`,
+        tahun,
+        payload: { kind, items, count: items.length, updatedAt: now },
+        updated_at: now,
+      },
+      { onConflict: 'id' }
+    );
+    if (error) {
+      return { ok: false, message: formatSupabaseError(error) };
+    }
+    return {
+      ok: true,
+      message: `${items.length} referensi ${label} tersimpan di database Supabase.`,
+      updatedAt: now,
+    };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function loadReferensiFromSupabase(config: SupabaseConfig): Promise<{
+  ok: boolean;
+  barangItems?: KamusBarangItem[];
+  arkasItems?: KamusArkasItem[];
+}> {
+  if (!config.url.trim() || !config.anonKey.trim()) {
+    return { ok: false };
+  }
+  const client = getSupabaseClient(config);
+  if (!client) return { ok: false };
+
+  let barangItems: KamusBarangItem[] | undefined;
+  let arkasItems: KamusArkasItem[] | undefined;
+
+  if (config.mode === 'normalized') {
+    try {
+      const { data, error } = await client
+        .from('arapena_settings')
+        .select('kamus_barang, kamus_arkas')
+        .eq('id', 'global')
+        .maybeSingle();
+      if (!error && data) {
+        const rec = data as Record<string, unknown>;
+        if (Array.isArray(rec.kamus_barang) && rec.kamus_barang.length > 0) {
+          barangItems = rec.kamus_barang as KamusBarangItem[];
+        }
+        if (Array.isArray(rec.kamus_arkas) && rec.kamus_arkas.length > 0) {
+          arkasItems = rec.kamus_arkas as KamusArkasItem[];
+        }
+      }
+    } catch {
+      // Lanjut cek arapena_backup di bawah
+    }
+  }
+
+  // Cek fallback arapena_backup jika belum terisi dari arapena_settings
+  if (!barangItems || !arkasItems) {
+    try {
+      const { data, error } = await client
+        .from('arapena_backup')
+        .select('id, payload')
+        .in('id', [REF_BARANG_BACKUP_ID, REF_ARKAS_BACKUP_ID]);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          const payload = (row as { id?: string; payload?: { items?: unknown[] } }).payload;
+          if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) continue;
+          if (row.id === REF_BARANG_BACKUP_ID && !barangItems) {
+            barangItems = payload.items as KamusBarangItem[];
+          }
+          if (row.id === REF_ARKAS_BACKUP_ID && !arkasItems) {
+            arkasItems = payload.items as KamusArkasItem[];
+          }
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  return {
+    ok: Boolean(barangItems || arkasItems),
+    barangItems,
+    arkasItems,
+  };
+}
+
+export async function clearReferensiFromSupabase(
+  kind: 'barang' | 'arkas',
+  config: SupabaseConfig
+): Promise<{ ok: boolean; message: string }> {
+  if (!config.url.trim() || !config.anonKey.trim()) {
+    return { ok: false, message: 'Koneksi database Supabase belum aktif.' };
+  }
+  const client = getSupabaseClient(config);
+  if (!client) return { ok: false, message: 'Klien Supabase gagal dibuat.' };
+
+  const column = kind === 'barang' ? 'kamus_barang' : 'kamus_arkas';
+  const backupId = kind === 'barang' ? REF_BARANG_BACKUP_ID : REF_ARKAS_BACKUP_ID;
+  const label = kind === 'barang' ? 'Kode Barang' : 'Kode ARKAS';
+  let hadError: unknown = null;
+
+  if (config.mode === 'normalized') {
+    try {
+      const { error } = await client
+        .from('arapena_settings')
+        .update({ [column]: null, updated_at: new Date().toISOString() })
+        .eq('id', 'global');
+      if (error && !isMissingSchemaColumnError(error)) {
+        hadError = error;
+      }
+    } catch (err) {
+      if (!isMissingSchemaColumnError(err)) hadError = err;
+    }
+  }
+
+  try {
+    const { error } = await client.from('arapena_backup').delete().eq('id', backupId);
+    if (error && !/relation .* does not exist/i.test(error.message)) {
+      hadError = hadError || error;
+    }
+  } catch (err) {
+    hadError = hadError || err;
+  }
+
+  if (hadError) {
+    return { ok: false, message: formatSupabaseError(hadError) };
+  }
+  return {
+    ok: true,
+    message: `Referensi ${label} di database Supabase dikembalikan ke bawaan.`,
+  };
 }

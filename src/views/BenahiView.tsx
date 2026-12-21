@@ -159,7 +159,7 @@ function InspirasiSelectorCell({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2 px-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5">
         <span className="text-[10.5px] font-semibold text-slate-500">
           {showOptionsList ? 'Pilih inspirasi kegiatan:' : 'Inspirasi terpilih:'}
         </span>
@@ -427,7 +427,7 @@ export function BenahiView({
   );
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-5 animate-fade-in">
+    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 space-y-5 animate-fade-in">
       {/* Tier 1: Judul Halaman & Aksi Utama */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-100">
         <div className="min-w-0 flex-1 space-y-1">
@@ -791,9 +791,9 @@ export function BenahiView({
                   key={item.id}
                   className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                      <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums shrink-0">
                         #{idx + 1}
                       </span>
                       {skor !== undefined && (
@@ -805,7 +805,7 @@ export function BenahiView({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => onSendPriority(item)}

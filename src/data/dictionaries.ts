@@ -149,6 +149,10 @@ export const PAGE_META: Record<PageId, { title: string; subtitle: string }> = {
     title: 'Monitoring PBD',
     subtitle: 'Pantau progres perencanaan berbasis data seluruh sekolah binaan',
   },
+  'admin-arkas': {
+    title: 'Referensi Kode ARKAS',
+    subtitle: 'Daftar referensi kode kegiatan ARKAS dan kode barang Modal/Jasa',
+  },
   'admin-pengaturan': {
     title: 'Pengaturan Sistem',
     subtitle: 'Konfigurasi global tahun anggaran, instansi dinas, dan pengumuman',
@@ -417,6 +421,7 @@ export const ROLE_ALLOWED_PAGES: Record<string, PageId[]> = {
     'dashboard',
     'admin-sekolah',
     'admin-monitoring',
+    'admin-arkas',
     'admin-pengaturan',
     'cadangan',
   ],
@@ -569,6 +574,8 @@ CREATE TABLE IF NOT EXISTS public.arapena_settings (
   instansi TEXT NOT NULL DEFAULT 'Dinas Pendidikan',
   pengumuman TEXT NOT NULL DEFAULT '',
   logo_kabupaten TEXT DEFAULT NULL,
+  kamus_barang JSONB DEFAULT NULL,
+  kamus_arkas JSONB DEFAULT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -610,6 +617,8 @@ ALTER TABLE public.arapena_workspaces ADD COLUMN IF NOT EXISTS rkjp JSONB NOT NU
 ALTER TABLE public.arapena_workspaces ADD COLUMN IF NOT EXISTS bosp_config JSONB DEFAULT NULL;
 
 ALTER TABLE public.arapena_settings ADD COLUMN IF NOT EXISTS logo_kabupaten TEXT DEFAULT NULL;
+ALTER TABLE public.arapena_settings ADD COLUMN IF NOT EXISTS kamus_barang JSONB DEFAULT NULL;
+ALTER TABLE public.arapena_settings ADD COLUMN IF NOT EXISTS kamus_arkas JSONB DEFAULT NULL;
 
 ALTER TABLE public.arapena_backup ADD COLUMN IF NOT EXISTS npsn TEXT NOT NULL DEFAULT '';
 ALTER TABLE public.arapena_backup ADD COLUMN IF NOT EXISTS school_name TEXT NOT NULL DEFAULT '';

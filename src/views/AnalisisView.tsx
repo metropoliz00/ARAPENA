@@ -72,8 +72,8 @@ export function AnalisisView({
     <div className="space-y-6 animate-fade-in">
       {/* Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 no-print">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full overflow-x-auto">
             {(['ALL', 'Baik', 'Sedang', 'Kurang'] as StatusFilter[]).map((st) => (
               <button
                 key={st}
@@ -90,14 +90,14 @@ export function AnalisisView({
             ))}
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-52">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Cari kode atau indikator..."
-              className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600 w-52"
+              className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600 w-full"
             />
           </div>
         </div>
@@ -180,9 +180,9 @@ export function AnalisisView({
           {/* Dual Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-white rounded-xl p-5 border border-slate-200">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h3 className="text-sm font-bold text-slate-900">Perbandingan Skor Indikator</h3>
-                <span className="text-xs text-slate-400">Skala 0 – 100</span>
+                <span className="text-xs text-slate-400 shrink-0">Skala 0 – 100</span>
               </div>
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -218,9 +218,9 @@ export function AnalisisView({
             </div>
 
             <div className="bg-white rounded-xl p-5 border border-slate-200">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h3 className="text-sm font-bold text-slate-900">Profil Keseimbangan Mutu</h3>
-                <span className="text-xs text-slate-400">{filtered.length} indikator</span>
+                <span className="text-xs text-slate-400 shrink-0">{filtered.length} indikator</span>
               </div>
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">

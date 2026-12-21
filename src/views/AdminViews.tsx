@@ -122,7 +122,7 @@ export function AdminSekolahView({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="rounded-xl sidebar-surface text-white p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="rounded-xl sidebar-surface text-white p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-brand-200">Panel Admin Dinas</p>
           <h2 className="text-xl font-bold mt-1">Manajemen Satuan Pendidikan</h2>
@@ -147,26 +147,26 @@ export function AdminSekolahView({
       </div>
 
       {/* Ringkasan */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl p-5 border border-slate-200">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200">
           <p className="text-xs font-medium text-slate-500">Total Sekolah Binaan</p>
           <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1">
             {schools.length}
           </p>
         </div>
-        <div className="bg-white rounded-xl p-5 border border-slate-200">
+        <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200">
           <p className="text-xs font-medium text-slate-500">Sudah Upload Rapor</p>
           <p className="text-2xl font-bold text-emerald-700 font-mono tabular-nums mt-1">
             {uploaded}
           </p>
         </div>
-        <div className="bg-white rounded-xl p-5 border border-slate-200">
+        <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200">
           <p className="text-xs font-medium text-slate-500">Belum Lengkap</p>
           <p className="text-2xl font-bold text-amber-700 font-mono tabular-nums mt-1">
             {Math.max(0, schools.length - uploaded)}
           </p>
         </div>
-        <div className="bg-white rounded-xl p-5 border border-slate-200">
+        <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200">
           <p className="text-xs font-medium text-slate-500">Akun Pengguna Terdaftar</p>
           <p className="text-2xl font-bold text-brand-700 font-mono tabular-nums mt-1">
             {users.length}
@@ -175,11 +175,11 @@ export function AdminSekolahView({
       </div>
 
       {/* Switcher Tab Sekolah vs Akun */}
-      <div className="bg-white rounded-xl border border-slate-200 p-1.5 inline-flex gap-1.5">
+      <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex flex-wrap sm:inline-flex w-full sm:w-auto gap-1.5">
         <button
           type="button"
           onClick={() => setSubTab('schools')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             subTab === 'schools'
               ? 'bg-brand-700 text-white'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -190,14 +190,14 @@ export function AdminSekolahView({
         <button
           type="button"
           onClick={() => setSubTab('users')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             subTab === 'users'
               ? 'bg-brand-700 text-white'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          <Users className="w-3.5 h-3.5" />
-          <span>Akun Pengguna Sekolah ({users.length})</span>
+          <Users className="w-3.5 h-3.5 shrink-0" />
+          <span>Akun Pengguna ({users.length})</span>
         </button>
       </div>
 
@@ -216,8 +216,68 @@ export function AdminSekolahView({
               />
             </div>
           </div>
-          <div className="overflow-auto max-h-[68vh]">
-            <table className="w-full table-fixed text-sm text-left border-collapse">
+          <div className="md:hidden divide-y divide-slate-200">
+            {filtered.map((s, i) => (
+              <div key={s.npsn} className="p-4 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-mono font-semibold text-slate-500">#{i + 1}</span>
+                      <span className="font-mono font-semibold text-slate-700">{s.npsn}</span>
+                      <span className="text-slate-300">·</span>
+                      <span className="font-semibold text-slate-700">Akred. {s.akreditasi}</span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 mt-0.5 break-words">
+                      {s.name}
+                      {s.npsn === activeNpsn && (
+                        <span className="text-[11px] font-medium text-brand-700 ml-1.5">
+                          · Sedang aktif
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <span className="font-mono tabular-nums text-xs font-bold text-brand-700 shrink-0">
+                    {s.progress || 0}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+                  <div className="min-w-0">
+                    <span className="text-slate-400 block">Kecamatan</span>
+                    <span className="truncate block">{s.kec || '-'}</span>
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-slate-400 block">Kepala Sekolah</span>
+                    <span className="truncate block">{s.kepsek || '-'}</span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onSwitchSchool(s.npsn)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Masuk</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteSchool(s.npsn)}
+                    className="p-1.5 rounded-md text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="Hapus sekolah"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!filtered.length && (
+              <p className="px-4 py-8 text-center text-xs text-slate-400">
+                Belum ada sekolah binaan yang cocok.
+              </p>
+            )}
+          </div>
+          <div className="hidden md:block overflow-auto max-h-[68vh]">
+            <table className="w-full min-w-[820px] table-fixed text-sm text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold text-slate-600 shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-2 py-3 text-center w-[5%]">No</th>
@@ -432,8 +492,66 @@ export function AdminSekolahView({
               </p>
             </div>
 
-            <div className="overflow-auto max-h-[68vh]">
-              <table className="w-full text-xs text-left border-collapse">
+            <div className="md:hidden divide-y divide-slate-200">
+              {users.map((u) => {
+                const matchedSchool = schools.find((sc) => sc.npsn === u.npsn);
+                return (
+                  <div key={u.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono font-bold text-slate-900 break-all">{u.username}</p>
+                        <p className="font-semibold text-slate-800 mt-0.5 break-words">{u.nama}</p>
+                        {u.email && <p className="text-[11px] text-slate-500 break-all">{u.email}</p>}
+                      </div>
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                          u.aktif
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {u.aktif ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
+                        <UserCheck className="w-3 h-3" />
+                        {u.role}
+                      </span>
+                      <span className="text-slate-600 min-w-0 text-right">
+                        {u.npsn ? `${u.npsn}${matchedSchool ? ` · ${matchedSchool.name}` : ''}` : 'Semua Sekolah'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => handleEditUser(u)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-slate-700 bg-slate-100 hover:bg-slate-200 font-semibold cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteUser(u.id)}
+                        className="p-1.5 rounded-md text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Hapus akun"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {!users.length && (
+                <p className="px-4 py-8 text-center text-slate-400">
+                  Belum ada akun terdaftar. Buat akun baru melalui formulir di atas.
+                </p>
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-auto max-h-[68vh]">
+              <table className="w-full min-w-[700px] text-xs text-left border-collapse">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 font-semibold shadow-[inset_0_-1px_0_#e2e8f0]">
                   <tr>
                     <th className="px-4 py-3">Username</th>
@@ -541,7 +659,7 @@ export function AdminMonitoringView({
   onSwitchSchool,
 }: AdminMonitoringViewProps) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5 animate-fade-in">
+    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 space-y-5 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900">Monitoring Progres PBD Lintas Sekolah</h2>
@@ -561,14 +679,14 @@ export function AdminMonitoringView({
                 key={s.npsn}
                 className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2.5"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{s.name}</p>
+                <div className="flex flex-wrap items-start sm:items-center justify-between gap-2 sm:gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-slate-900 break-words">{s.name}</p>
                     <p className="text-xs text-slate-500 font-mono">
                       NPSN {s.npsn} · Kec. {s.kec || '-'}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 shrink-0">
                     <span className="text-sm font-bold font-mono tabular-nums text-brand-700">
                       {pct}%
                     </span>
@@ -719,7 +837,7 @@ export function AdminPengaturanView({
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-6 max-w-3xl animate-fade-in">
+    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 max-w-3xl animate-fade-in">
       <h2 className="text-base font-bold text-slate-900">Pengaturan Sistem Dinas</h2>
       <p className="text-xs text-slate-500 mt-0.5 mb-5">
         Konfigurasi global yang berlaku bagi seluruh satuan pendidikan binaan.

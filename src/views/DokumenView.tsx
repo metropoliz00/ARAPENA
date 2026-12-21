@@ -250,7 +250,7 @@ export function DokumenView({
             <Maximize2 className="w-3.5 h-3.5 text-brand-700 shrink-0" />
             <span>Skala Pratinjau Cetak:</span>
           </div>
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200/80">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200/80 max-w-full overflow-x-auto">
             {ZOOM_PRESETS.map((preset) => {
               const active = zoomMode === preset.id;
               return (
@@ -275,7 +275,7 @@ export function DokumenView({
       {/* Kanvas Pratinjau Lembar A4 Asli */}
       <div
         ref={canvasRef}
-        className={`print-preview-canvas bg-slate-100/90 border border-slate-200 rounded-xl p-4 sm:p-6 lg:p-8 flex flex-col gap-7 ${
+        className={`print-preview-canvas bg-slate-100/90 border border-slate-200 rounded-xl p-3 sm:p-6 lg:p-8 flex flex-col gap-7 ${
           zoomMode === 'fit' ? 'overflow-x-hidden' : 'overflow-x-auto'
         }`}
       >

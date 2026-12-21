@@ -61,7 +61,7 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
 
   return (
     <div className="fixed inset-0 z-50 min-h-screen bg-slate-100 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-sm p-8 animate-fade-in">
+      <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 animate-fade-in">
         <div className="text-center mb-6">
           <div
             className={`w-16 h-16 rounded-xl flex items-center justify-center mx-auto mb-3.5 overflow-hidden ${

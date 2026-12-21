@@ -126,7 +126,7 @@ export function RkjpView({
           <>
             {/* Tier 2: Filter & Alat Ekspor */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto">
                 {(
                   [
                     { id: 'ALL', label: `Semua (${orderedItems.length})` },
@@ -351,7 +351,7 @@ export function RkjpView({
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between">
+                    <div className="pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-medium text-slate-600">
                         Membutuhkan Biaya?
                       </span>

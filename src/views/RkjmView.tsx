@@ -492,7 +492,7 @@ export function RkjmView({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-200/70">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200/70">
                     {([25, 26, 27, 28] as const).map((yr) => {
                       const checkKey = `y${yr}` as 'y25' | 'y26' | 'y27' | 'y28';
                       const pctKey = `p${yr}` as 'p25' | 'p26' | 'p27' | 'p28';

@@ -102,8 +102,8 @@ export function findKamusBarangByArkas(
   list: KamusBarangItem[] = KAMUS_KODE_BARANG,
   activityText?: string
 ): KamusBarangItem | null {
-  if (!kodeArkas) return null;
-  const clean = kodeArkas.trim().toLowerCase();
+  if (!kodeArkas && !activityText) return null;
+  const clean = (kodeArkas || '').trim().toLowerCase();
   const q = (activityText || '').toLowerCase();
   const isFoodWanted = /\b(makan|minum|konsumsi|snack|katering|nasi\s*kotak|jamuan)\b/.test(q);
 
@@ -112,12 +112,59 @@ export function findKamusBarangByArkas(
     /\b(makanan|minuman|konsumsi)\b/.test(b.namaBarang.toLowerCase()) ||
     /\b(makanan|minuman)\b/.test((b.rekeningBelanja || '').toLowerCase());
 
-  // Jika ada teks kegiatan, cari yang paling cocok dengan kata kunci barang
-  if (q) {
-    const tokens = q
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter((t) => t.length >= 4);
+  const tokens = q
+    ? q
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length >= 4)
+    : [];
+
+  const pickBest = (pool: KamusBarangItem[]): KamusBarangItem | null => {
+    if (!pool.length) return null;
+    if (tokens.length > 0) {
+      let bestMatch: KamusBarangItem | null = null;
+      let bestScore = 0;
+      for (const b of pool) {
+        if (!isFoodWanted && isFood(b)) continue;
+        const bText = `${b.namaBarang} ${b.rekeningBelanja || ''} ${b.kategori || ''}`.toLowerCase();
+        let score = 0;
+        for (const t of tokens) {
+          if (bText.includes(t)) score++;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = b;
+        }
+      }
+      if (bestMatch && bestScore > 0) return bestMatch;
+    }
+    const nonFood = pool.find((b) => !isFood(b));
+    if (!isFoodWanted && nonFood) return nonFood;
+    return pool[0];
+  };
+
+  // 1. Prioritas tertinggi: barang yang kodeArkas-nya cocok PERSIS dengan kegiatan
+  if (clean) {
+    const exacts = list.filter((b) => (b.kodeArkas || '').trim().toLowerCase() === clean);
+    if (exacts.length > 0) {
+      return pickBest(exacts);
+    }
+
+    // 2. Prioritas kedua: prefix komponen 2 segmen (mis. "05.02" atau "04.06")
+    const prefix2 = clean.split('.').slice(0, 2).join('.');
+    if (prefix2 && prefix2 !== clean) {
+      const matches2 = list.filter((b) => {
+        const bk = (b.kodeArkas || '').trim().toLowerCase();
+        return bk === prefix2 || bk.startsWith(prefix2 + '.');
+      });
+      if (matches2.length > 0) {
+        return pickBest(matches2);
+      }
+    }
+  }
+
+  // 3. Jika tidak ada kecocokan kodeArkas tepat, cari kecocokan kata kunci di seluruh daftar
+  if (tokens.length > 0) {
     let bestMatch: KamusBarangItem | null = null;
     let bestScore = 0;
     for (const b of list) {
@@ -127,8 +174,9 @@ export function findKamusBarangByArkas(
       for (const t of tokens) {
         if (bText.includes(t)) score++;
       }
-      if (b.kodeArkas && b.kodeArkas.trim().toLowerCase() === clean) score += 3;
-      else if (b.kodeArkas && clean.startsWith(b.kodeArkas.slice(0, 5))) score += 1;
+      if (clean && b.kodeArkas && b.kodeArkas.trim().toLowerCase().startsWith(clean.split('.')[0] + '.')) {
+        score += 1;
+      }
       if (score > bestScore) {
         bestScore = score;
         bestMatch = b;
@@ -137,33 +185,12 @@ export function findKamusBarangByArkas(
     if (bestMatch && bestScore > 0) return bestMatch;
   }
 
-  // Cocokkan persis kodeArkas
-  const exacts = list.filter((b) => (b.kodeArkas || '').trim().toLowerCase() === clean);
-  if (exacts.length > 0) {
-    const nonFood = exacts.find((b) => !isFood(b));
-    if (!isFoodWanted && nonFood) return nonFood;
-    return exacts[0];
-  }
-
-  // Cocokkan prefix komponen 2 segmen (mis. "05.02" atau "04.06")
-  const prefix2 = clean.split('.').slice(0, 2).join('.');
-  if (prefix2) {
-    const matches2 = list.filter((b) => (b.kodeArkas || '').trim().toLowerCase().startsWith(prefix2));
-    if (matches2.length > 0) {
-      const nonFood = matches2.find((b) => !isFood(b));
-      if (!isFoodWanted && nonFood) return nonFood;
-      return matches2[0];
-    }
-  }
-
-  // Fallback Standar 1 segmen (mis. "02.*", "03.*", "04.*", "05.*", "06.*", "07.*", "08.*")
+  // 4. Fallback Standar 1 segmen (mis. "02.*", "03.*", "04.*", "05.*", "06.*", "07.*", "08.*")
   const prefix1 = clean.split('.')[0];
   if (prefix1) {
     const matches1 = list.filter((b) => (b.kodeArkas || '').trim().toLowerCase().startsWith(prefix1 + '.'));
     if (matches1.length > 0) {
-      const nonFood = matches1.find((b) => !isFood(b));
-      if (!isFoodWanted && nonFood) return nonFood;
-      return matches1[0];
+      return pickBest(matches1);
     }
   }
 
@@ -2082,6 +2109,7 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
     let bestCols: {
       kodeBarang: number;
       namaBarang: number;
+      rekeningBelanja: number;
       jenis: number;
       satuan: number;
       harga: number;
@@ -2101,13 +2129,19 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
       const namaBarang = findColIdx(
         headers,
         [
-          /nama\s*(barang|item|rekening|belanja|komponen)/,
+          /nama\s*(barang|item|komponen)/,
           /uraian(\s*barang|\s*belanja|\s*kegiatan|\s*rekening)?/,
           /spesifikasi/,
           /deskripsi/,
+          /nama\s*(rekening|belanja)/,
           /^barang$/,
           /^uraian$/,
         ],
+        /^kode/
+      );
+      const rekeningBelanja = findColIdx(
+        headers,
+        [/nama\s*(rekening|akun)/, /rekening\s*belanja/, /akun\s*belanja/],
         /^kode/
       );
       const jenis = findColIdx(headers, [
@@ -2121,23 +2155,37 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
       const harga = findColIdx(headers, [/harga(\s*satuan)?/, /tarif/, /biaya/]);
       const kodeArkas = findColIdx(
         headers,
-        [/kode\s*(arkas|kegiatan|sub\s*kegiatan)/],
-        /barang|rekening/
+        [
+          /kode\s*(arkas|kegiatan|sub\s*kegiatan|aktivitas|program)/,
+          /id\s*kegiatan/,
+          /sub\s*kegiatan/,
+        ],
+        /barang|rekening|ssh|sbu/
       );
       const kategori = findColIdx(headers, [/kategori/, /komponen/, /\bsnp\b/, /kelompok/]);
 
       const score =
         (kodeBarang !== -1 ? 3 : 0) +
         (namaBarang !== -1 ? 3 : 0) +
+        (rekeningBelanja !== -1 ? 1 : 0) +
         (jenis !== -1 ? 2 : 0) +
         (satuan !== -1 ? 1 : 0) +
         (harga !== -1 ? 1 : 0) +
-        (kodeArkas !== -1 ? 1 : 0);
+        (kodeArkas !== -1 ? 2 : 0);
 
       if (kodeBarang !== -1 && namaBarang !== -1 && score > bestScore) {
         bestScore = score;
         bestRow = r;
-        bestCols = { kodeBarang, namaBarang, jenis, satuan, harga, kodeArkas, kategori };
+        bestCols = {
+          kodeBarang,
+          namaBarang,
+          rekeningBelanja,
+          jenis,
+          satuan,
+          harga,
+          kodeArkas,
+          kategori,
+        };
       }
     }
 
@@ -2154,6 +2202,10 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
       if (/^(kode|no\.?|jumlah|total)$/i.test(kodeBarang)) continue;
       if (!/\d/.test(kodeBarang)) continue;
 
+      const rekeningBelanja =
+        bestCols.rekeningBelanja !== -1 && bestCols.rekeningBelanja !== bestCols.namaBarang
+          ? cleanCellText(row[bestCols.rekeningBelanja]).replace(/\n+/g, ' ')
+          : '';
       const rawJenis = bestCols.jenis !== -1 ? cleanCellText(row[bestCols.jenis]) : '';
       const jenisHint =
         rawJenis ||
@@ -2162,15 +2214,25 @@ export async function parseKamusBarangExcelFile(file: File): Promise<ParsedKamus
       const satuan = bestCols.satuan !== -1 ? cleanCellText(row[bestCols.satuan]) : '';
       const hargaParsed =
         bestCols.harga !== -1 ? parseNumericScore(row[bestCols.harga]).skor : undefined;
-      const kodeArkas =
+      let kodeArkas =
         bestCols.kodeArkas !== -1 ? cleanCellText(row[bestCols.kodeArkas]).replace(/\n+/g, ' ') : '';
       const kategori = bestCols.kategori !== -1 ? cleanCellText(row[bestCols.kategori]) : '';
 
-      const key = `${kodeBarang.toLowerCase()}|${namaBarang.toLowerCase()}`;
+      // Ekstrak kode ARKAS (mis. "05.02.05") jika tergabung dengan nama kegiatan di kolom kodeArkas atau kategori
+      if (kodeArkas) {
+        const matchArkas = kodeArkas.match(/\b(\d{2}\.\d{2}(?:\.\d{2})?)\b/);
+        if (matchArkas) kodeArkas = matchArkas[1];
+      } else if (kategori) {
+        const matchKat = kategori.match(/\b(\d{2}\.\d{2}\.\d{2})\b/);
+        if (matchKat) kodeArkas = matchKat[1];
+      }
+
+      const key = `${kodeBarang.toLowerCase()}|${namaBarang.toLowerCase()}|${(kodeArkas || '').toLowerCase()}`;
       if (!map.has(key)) {
         map.set(key, {
           kodeBarang,
           namaBarang,
+          rekeningBelanja: rekeningBelanja || undefined,
           jenis,
           satuan: satuan || undefined,
           harga: hargaParsed && hargaParsed > 0 ? hargaParsed : undefined,
@@ -2514,7 +2576,13 @@ export function inferArkasMappingFromText(
   }
 
   const refArkas = findKamusArkas(targetKodeArkas, kamusArkas);
+  const exactBarangForArkas = kamusBarang.filter(
+    (b) => (b.kodeArkas || '').trim().toLowerCase() === targetKodeArkas.trim().toLowerCase()
+  );
   const refBarang =
+    (exactBarangForArkas.length > 0
+      ? findKamusBarangByArkas(targetKodeArkas, exactBarangForArkas, text)
+      : null) ||
     (preferredBarangKode ? findKamusBarangByKode(preferredBarangKode, kamusBarang) : null) ||
     findKamusBarangByArkas(targetKodeArkas, kamusBarang, text);
 
@@ -2522,15 +2590,15 @@ export function inferArkasMappingFromText(
 
   return {
     standarKode,
-    kodeArkas: refArkas?.kode || targetKodeArkas,
+    kodeArkas: refArkas?.kode || refBarang?.kodeArkas || targetKodeArkas,
     kegiatanArkas: refArkas?.komponen || getStandarInfo(standarKode).nama,
-    kodeBarang: refArkas?.kodeBarang || refBarang?.kodeBarang || '',
+    kodeBarang: refBarang?.kodeBarang || refArkas?.kodeBarang || '',
     rekeningBelanja:
       refBarang?.rekeningBelanja || refBarang?.namaBarang || 'Belanja Barang dan Jasa BOSP',
-    jenisBelanja: refArkas?.jenis || refBarang?.jenis || 'Jasa',
+    jenisBelanja: refBarang?.jenis || refArkas?.jenis || 'Jasa',
     uraian: refArkas?.uraian || refBarang?.namaBarang || 'Belanja pendukung kegiatan prioritas',
-    satuan: refArkas?.satuan || refBarang?.satuan || 'Paket',
-    harga: refArkas?.harga || refBarang?.harga || 65000,
+    satuan: refBarang?.satuan || refArkas?.satuan || 'Paket',
+    harga: refBarang?.harga || refArkas?.harga || 65000,
   };
 }
 
@@ -2585,7 +2653,13 @@ export function generateDetailedArkasFromInspirasi(params: {
     fallbackJenis: JenisBelanja = 'Jasa'
   ): DetailedArkasSpec => {
     const refArkas = findKamusArkas(kodeArkas, kamusArkas);
+    const exactForArkas = kamusBarang.filter(
+      (b) => (b.kodeArkas || '').trim().toLowerCase() === kodeArkas.trim().toLowerCase()
+    );
     const refBarang =
+      (exactForArkas.length > 0
+        ? findKamusBarangByArkas(kodeArkas, exactForArkas, uraianCustom)
+        : null) ||
       findKamusBarangByKode(kodeBarang, kamusBarang) ||
       findKamusBarangByArkas(kodeArkas, kamusBarang, uraianCustom);
     const jenis: JenisBelanja =

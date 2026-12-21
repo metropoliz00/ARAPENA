@@ -45,8 +45,8 @@ export function KamusIndikatorModal({ open, onClose }: KamusIndikatorModalProps)
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
       <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden animate-fade-in">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <BookOpen className="w-5 h-5 text-brand-700 shrink-0" />
             <div>
               <h3 className="text-base font-bold text-slate-900">
@@ -78,7 +78,7 @@ export function KamusIndikatorModal({ open, onClose }: KamusIndikatorModalProps)
               className="w-full pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600"
             />
           </div>
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start">
+          <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start max-w-full overflow-x-auto">
             {['ALL', 'Dimensi A', 'Dimensi C', 'Dimensi D', 'Dimensi E'].map((d) => (
               <button
                 key={d}
@@ -99,11 +99,11 @@ export function KamusIndikatorModal({ open, onClose }: KamusIndikatorModalProps)
         <div className="p-5 overflow-y-auto flex-1 divide-y divide-slate-200">
           {filtered.map((k) => (
             <div key={k.kode} className="py-3.5 first:pt-0 last:pb-0">
-              <div className="flex items-baseline gap-2.5">
-                <span className="font-mono text-xs font-semibold text-brand-700">{k.kode}</span>
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-mono text-xs font-semibold text-brand-700 shrink-0">{k.kode}</span>
                 <span className="text-slate-300">·</span>
-                <h4 className="text-sm font-semibold text-slate-900">{k.nama}</h4>
-                <span className="text-xs text-slate-400 ml-auto whitespace-nowrap">
+                <h4 className="text-sm font-semibold text-slate-900 min-w-0">{k.nama}</h4>
+                <span className="text-xs text-slate-400 sm:ml-auto whitespace-nowrap">
                   {k.dimensi}
                 </span>
               </div>
@@ -128,7 +128,7 @@ interface KamusArkasModalProps {
   customCount?: number;
   onClose: () => void;
   onSelect?: (item: KamusArkasItem) => void;
-  onImportExcel?: (result: ParsedKamusArkasResult) => void;
+  onImportExcel?: (result: ParsedKamusArkasResult) => void | Promise<void>;
   onResetCustom?: () => void;
   onImportError?: (msg: string) => void;
 }
@@ -167,7 +167,7 @@ export function KamusArkasModal({
     setImporting(true);
     try {
       const res = await parseKamusArkasExcelFile(file);
-      onImportExcel?.(res);
+      await onImportExcel?.(res);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal membaca file Excel Kode ARKAS.';
       onImportError?.(msg);
@@ -181,7 +181,7 @@ export function KamusArkasModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
       <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden animate-fade-in">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <FileSpreadsheet className="w-5 h-5 text-brand-700 shrink-0" />
             <div className="min-w-0">
@@ -215,8 +215,8 @@ export function KamusArkasModal({
               className="w-full pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600 shadow-xs"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-            <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-start sm:justify-end">
+            <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg max-w-full overflow-x-auto">
               {['ALL', 'Jasa', 'Modal', 'Pegawai'].map((j) => (
                 <button
                   key={j}
@@ -334,7 +334,7 @@ interface KamusBarangModalProps {
   customCount?: number;
   onClose: () => void;
   onSelect?: (item: KamusBarangItem) => void;
-  onImportExcel?: (result: ParsedKamusBarangResult) => void;
+  onImportExcel?: (result: ParsedKamusBarangResult) => void | Promise<void>;
   onResetCustom?: () => void;
   onImportError?: (msg: string) => void;
 }
@@ -373,7 +373,7 @@ export function KamusBarangModal({
     setImporting(true);
     try {
       const res = await parseKamusBarangExcelFile(file);
-      onImportExcel?.(res);
+      await onImportExcel?.(res);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal membaca file Excel Kode Barang.';
       onImportError?.(msg);
@@ -387,7 +387,7 @@ export function KamusBarangModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
       <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden animate-fade-in">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <FileSpreadsheet className="w-5 h-5 text-brand-700 shrink-0" />
             <div className="min-w-0">
@@ -412,8 +412,8 @@ export function KamusBarangModal({
 
         <div className="px-4 py-3 border-b border-slate-200 bg-brand-50/40 flex flex-wrap items-center justify-between gap-2.5">
           <p className="text-xs text-slate-600">
-            Unggah file Excel <strong>Kode Barang / Rekening Modal &amp; Jasa</strong> agar otomatis
-            tersedia saat mengisi anggaran ARKAS.
+            Unggah file Excel <strong>Kode Barang / Rekening Modal &amp; Jasa</strong> agar tersimpan
+            di database dan otomatis sesuai dengan kegiatan ARKAS terkait.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -441,7 +441,7 @@ export function KamusBarangModal({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>{importing ? 'Membaca...' : 'Import Excel Kode Barang'}</span>
+              <span>{importing ? 'Menyimpan...' : 'Import Excel Kode Barang'}</span>
             </button>
             <input
               ref={fileRef}
@@ -468,7 +468,7 @@ export function KamusBarangModal({
               className="w-full pl-9 pr-3.5 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600"
             />
           </div>
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start">
+          <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start max-w-full overflow-x-auto">
             {['ALL', 'Jasa', 'Modal', 'Pegawai'].map((j) => (
               <button
                 key={j}
@@ -489,7 +489,7 @@ export function KamusBarangModal({
         <div className="overflow-y-auto flex-1 divide-y divide-slate-200 px-5">
           {filtered.map((b) => (
             <div
-              key={`${b.kodeBarang}-${b.namaBarang}`}
+              key={`${b.kodeBarang}-${b.namaBarang}-${b.kodeArkas || ''}`}
               className="py-3.5 flex items-start justify-between gap-4 hover:bg-slate-50 -mx-5 px-5 transition-colors"
             >
               <div className="min-w-0 flex-1">
@@ -514,7 +514,7 @@ export function KamusBarangModal({
                   {b.kodeArkas && (
                     <>
                       <span className="text-slate-300">·</span>
-                      <span className="font-mono text-[11px] text-slate-500">
+                      <span className="font-mono text-[11px] font-semibold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
                         ARKAS {b.kodeArkas}
                       </span>
                     </>
@@ -529,6 +529,9 @@ export function KamusBarangModal({
                 <p className="text-xs text-slate-800 font-medium mt-1 leading-relaxed">
                   {b.namaBarang}
                 </p>
+                {b.rekeningBelanja && b.rekeningBelanja !== b.namaBarang && (
+                  <p className="text-[11px] text-slate-500 mt-0.5">{b.rekeningBelanja}</p>
+                )}
               </div>
               {onSelect && (
                 <button
@@ -603,8 +606,8 @@ export function AddBenahiModal({ open, onClose, onSave }: AddBenahiModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full p-6 animate-fade-in">
+    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 animate-fade-in">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-slate-900">Tambah Program Benahi</h3>
           <button
@@ -756,8 +759,8 @@ export function AddSchoolModal({ open, onClose, onSave }: AddSchoolModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full p-6 animate-fade-in">
+    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 animate-fade-in">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-slate-900">Tambah Sekolah Binaan</h3>
           <button

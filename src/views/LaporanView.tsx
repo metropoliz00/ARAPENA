@@ -73,7 +73,7 @@ export function LaporanView({ state, savingDb = false, onSaveDb, onNavigate }: L
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -123,7 +123,7 @@ export function LaporanView({ state, savingDb = false, onSaveDb, onNavigate }: L
         </div>
       </div>
 
-      <div className={`bg-white rounded-xl border border-slate-200 p-6 sm:p-8 print-plain ${printPageClass}`}>
+      <div className={`bg-white rounded-xl border border-slate-200 p-4 sm:p-8 print-plain ${printPageClass}`}>
         <div className="border-b border-slate-200 pb-5 mb-6">
           <p className="text-xs font-semibold text-brand-700">Laporan Eksekutif PBD</p>
           <h2 className="text-xl font-bold text-slate-900 mt-1">{headings[reportType]}</h2>

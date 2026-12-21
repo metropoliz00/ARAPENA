@@ -165,6 +165,14 @@ export function ArkasView({
               </button>
               <button
                 type="button"
+                onClick={onOpenKamusBarang}
+                className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Referensi Kode Barang</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onAdd()}
                 className="inline-flex items-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer"
               >
@@ -424,12 +432,12 @@ export function ArkasView({
                     key={a.id}
                     className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-3 text-xs"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold text-slate-600 tabular-nums">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <span className="font-mono font-semibold text-slate-600 tabular-nums min-w-0 break-words leading-snug">
                         #{idx + 1} · {activeStandar} Standar {getStandarInfo(activeStandar).singkat} ·{' '}
                         {akunArkas}
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                         <span className="font-mono font-bold text-brand-700 tabular-nums">
                           {formatRupiah(rowTotal)}
                         </span>

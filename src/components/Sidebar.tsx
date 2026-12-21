@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  BookOpen,
   Building2,
   ClipboardList,
   DatabaseBackup,
@@ -56,6 +57,7 @@ const ADMIN_SIDEBAR_NAV: Array<{ id: PageId; label: string; icon: typeof LayoutG
   { id: 'dashboard', label: 'Dashboard Dinas', icon: LayoutGrid },
   { id: 'admin-sekolah', label: 'Manajemen Sekolah', icon: Building2 },
   { id: 'admin-monitoring', label: 'Monitoring PBD', icon: Activity },
+  { id: 'admin-arkas', label: 'Referensi Kode ARKAS', icon: BookOpen },
   { id: 'admin-pengaturan', label: 'Pengaturan Sistem', icon: Settings },
   { id: 'cadangan', label: 'Backup & Cadangan', icon: DatabaseBackup },
 ];

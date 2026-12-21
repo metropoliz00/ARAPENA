@@ -61,39 +61,29 @@ export function DashboardView({
         )}
 
         {/* Banner with gradient depth & lively elements */}
-        <div className="rounded-2xl bg-gradient-to-r from-[#4c176d] via-[#5d1c87] to-[#7322a8] text-white p-6 sm:p-8 relative overflow-hidden shadow-xl shadow-purple-950/15 animate-fade-in">
+        <div className="rounded-2xl bg-gradient-to-r from-[#4c176d] via-[#5d1c87] to-[#7322a8] text-white p-5 sm:p-8 relative overflow-hidden shadow-xl shadow-purple-950/15 animate-fade-in">
           <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full blur-2xl pointer-events-none -mr-20 -mt-20" />
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs font-semibold text-brand-200">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
+            <div className="space-y-2 max-w-2xl min-w-0">
+              <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-semibold text-brand-200 max-w-full">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                 <span>Panel Administrator Dinas Pendidikan</span>
                 <span className="text-white/40">·</span>
                 <span className="font-mono">Tahun {adminSettings.tahun || '2026'}</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
                 {adminSettings.instansi || 'Dinas Pendidikan Kabupaten'}
               </h2>
               <p className="text-sm text-brand-100/90 leading-relaxed">
                 Kelola data satuan pendidikan, pantau rekapitulasi capaian Rapor Pendidikan dan progres Perencanaan Berbasis Data (PBD) seluruh sekolah binaan secara terpusat.
               </p>
             </div>
-            <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => onNavigate('admin-monitoring')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-brand-950 hover:bg-brand-50 text-xs font-bold shadow-md transition-all duration-200 cursor-pointer hover:shadow-lg active:scale-95"
-              >
-                <span>Monitoring PBD</span>
-                <ArrowRight className="w-4 h-4 text-brand-700" />
-              </button>
-            </div>
           </div>
         </div>
 
         {/* KPI Row with staggered animations & hover elevation */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-1 relative overflow-hidden group">
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-1 relative overflow-hidden group">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-600 to-purple-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sekolah Binaan</p>
@@ -108,7 +98,7 @@ export function DashboardView({
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-2 relative overflow-hidden group">
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-2 relative overflow-hidden group">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-600 to-blue-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Akun Pengguna</p>
@@ -120,7 +110,7 @@ export function DashboardView({
             <p className="text-xs text-slate-500 mt-1.5">Operator &amp; Kepala Sekolah</p>
           </div>
 
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-3 relative overflow-hidden group">
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-3 relative overflow-hidden group">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tahun Anggaran</p>
@@ -132,7 +122,7 @@ export function DashboardView({
             <p className="text-xs text-slate-500 mt-1.5">Periode anggaran aktif</p>
           </div>
 
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-4 relative overflow-hidden group">
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-4 relative overflow-hidden group">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 to-teal-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Status Database</p>
@@ -300,12 +290,12 @@ export function DashboardView({
       )}
 
       {/* Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#4c176d] via-[#5d1c87] to-[#7322a8] text-white p-6 sm:p-8 relative overflow-hidden shadow-xl shadow-purple-950/15 animate-fade-in">
+      <div className="rounded-2xl bg-gradient-to-r from-[#4c176d] via-[#5d1c87] to-[#7322a8] text-white p-5 sm:p-8 relative overflow-hidden shadow-xl shadow-purple-950/15 animate-fade-in">
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full blur-2xl pointer-events-none -mr-20 -mt-20" />
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs font-semibold text-brand-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
+          <div className="space-y-2 max-w-2xl min-w-0">
+            <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-semibold text-brand-200 max-w-full">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <span>Tahun Anggaran {adminSettings.tahun || '2026'}</span>
               {adminSettings.instansi && (
                 <>
@@ -314,30 +304,19 @@ export function DashboardView({
                 </>
               )}
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white text-balance">
+            <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white text-balance">
               {school.name ? `Selamat Datang, ${school.name}` : 'Selamat Datang di ARAPENA'}
             </h2>
             <p className="text-sm text-brand-100/90 leading-relaxed">
               Ringkasan capaian Rapor Pendidikan dan progres Perencanaan Berbasis Data (PBD) untuk peningkatan mutu pembelajaran sekolah.
             </p>
           </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate(hasIndicators ? 'benahi' : 'upload')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-brand-950 hover:bg-brand-50 text-xs font-bold shadow-md transition-all duration-200 cursor-pointer hover:shadow-lg active:scale-95"
-            >
-              <span>{hasIndicators ? 'Lanjutkan Benahi' : 'Unggah Rapor'}</span>
-              <ArrowRight className="w-4 h-4 text-brand-700" />
-            </button>
-          </div>
         </div>
       </div>
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-1 relative overflow-hidden group">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-1 relative overflow-hidden group">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 to-indigo-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Rata-rata Capaian</p>
@@ -353,7 +332,7 @@ export function DashboardView({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-2 relative overflow-hidden group">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-2 relative overflow-hidden group">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 to-teal-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Kategori Baik</p>
@@ -369,7 +348,7 @@ export function DashboardView({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-3 relative overflow-hidden group">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-3 relative overflow-hidden group">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-600 to-purple-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Program Benahi</p>
@@ -383,7 +362,7 @@ export function DashboardView({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-4 relative overflow-hidden group">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs card-interactive animate-fade-in delay-4 relative overflow-hidden group">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-500 rounded-t-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Anggaran ARKAS</p>
@@ -402,15 +381,15 @@ export function DashboardView({
 
       {/* Chart + Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs card-interactive flex flex-col animate-fade-in delay-2">
-          <div className="flex items-center justify-between gap-3 mb-5">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <div className="p-1 rounded-md bg-brand-50 text-brand-700">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs card-interactive flex flex-col animate-fade-in delay-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-5">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 min-w-0">
+              <div className="p-1 rounded-md bg-brand-50 text-brand-700 shrink-0">
                 <BarChart2 className="w-4 h-4" />
               </div>
               <span>Ringkasan Capaian Indikator Prioritas</span>
             </h3>
-            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">
+            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0 whitespace-nowrap">
               Skala 0 – 100
             </span>
           </div>
@@ -478,7 +457,7 @@ export function DashboardView({
           )}
         </div>
 
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs card-interactive flex flex-col animate-fade-in delay-3">
+        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs card-interactive flex flex-col animate-fade-in delay-3">
           <h3 className="text-sm font-bold text-slate-900 mb-5 flex items-center gap-2">
             <div className="p-1 rounded-md bg-brand-50 text-brand-700">
               <ListChecks className="w-4 h-4" />
@@ -493,11 +472,11 @@ export function DashboardView({
                 onClick={() => onNavigate(step.page)}
                 className="w-full text-left group cursor-pointer p-2 rounded-xl hover:bg-slate-50 transition-colors"
               >
-                <div className="flex justify-between text-xs font-semibold mb-1.5">
-                  <span className="text-slate-700 group-hover:text-brand-700 transition-colors">
+                <div className="flex justify-between gap-2 text-xs font-semibold mb-1.5">
+                  <span className="text-slate-700 group-hover:text-brand-700 transition-colors min-w-0">
                     {step.label}
                   </span>
-                  <span className="font-mono tabular-nums text-slate-600 font-bold">{step.pct}%</span>
+                  <span className="font-mono tabular-nums text-slate-600 font-bold shrink-0">{step.pct}%</span>
                 </div>
                 <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden shadow-inner">
                   <div
@@ -509,7 +488,7 @@ export function DashboardView({
             ))}
           </div>
 
-          <div className="mt-5 pt-4 border-t border-slate-200/80 flex items-center justify-between text-xs">
+          <div className="mt-5 pt-4 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-500 font-medium">Dokumen PBD Resmi</span>
             <button
               type="button"

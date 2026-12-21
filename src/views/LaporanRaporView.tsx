@@ -688,7 +688,7 @@ export function LaporanRaporView({
         <div className="p-4 sm:p-5 border-b border-slate-200 space-y-3 no-print">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {/* Segmented Trend Filter */}
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto max-w-full overflow-x-auto">
               {(
                 [
                   { id: 'all', label: `Semua (${stats.total})` },

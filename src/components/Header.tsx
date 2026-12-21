@@ -38,8 +38,8 @@ export function Header({
     : [...TAHUN_OPTIONS, tahun].sort();
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-4 no-print">
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 no-print">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenSidebar}
@@ -65,16 +65,16 @@ export function Header({
                 <span className="hidden sm:inline text-slate-300">/</span>
               </>
             )}
-            <h1 className="text-base font-bold text-slate-900 truncate">{title}</h1>
+            <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">{title}</h1>
           </div>
           <p className="text-xs text-slate-500 truncate hidden md:block">{subtitle}</p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
         <label
           htmlFor="global-tahun-select"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-slate-300 transition-colors"
+          className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-slate-300 transition-colors"
         >
           <Calendar className="w-3.5 h-3.5 text-brand-700 shrink-0" />
           <span className="hidden sm:inline text-xs font-medium text-slate-500">Tahun</span>
