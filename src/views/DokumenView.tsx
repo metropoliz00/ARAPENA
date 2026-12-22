@@ -292,7 +292,7 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
     return pages;
   }, [orderedBenahi, laporanRapor, indicators]);
 
-  const benahiStartPage = 6;
+  const benahiStartPage = 11;
   const benahiPageCount = benahiPages.length;
   const benahiEndPage = benahiStartPage + benahiPageCount - 1;
   const benahiPageRangeLabel = String(benahiStartPage);
@@ -396,26 +396,26 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
   }, [orderedIndicators, laporanRapor]);
 
   const tocEntries: TocEntry[] = [
-    { label: 'HALAMAN SAMPUL', page: '-', level: 0 },
-    { label: 'KATA PENGANTAR', page: 'i', level: 0 },
-    { label: 'DAFTAR ISI', page: 'ii', level: 0 },
-    { label: 'DAFTAR TABEL', page: 'iii', level: 0 },
-    { label: 'DAFTAR GAMBAR', page: 'iv', level: 0 },
-    { label: 'BAB I  PENDAHULUAN', page: '1', level: 0 },
-    { label: '1.1 Latar Belakang', page: '1', level: 1 },
-    { label: '1.2 Dasar Hukum', page: '1', level: 1 },
-    { label: '1.3 Tujuan Penyusunan', page: '1', level: 1 },
-    { label: '1.4 Ruang Lingkup dan Sistematika Laporan', page: '1', level: 1 },
-    { label: 'BAB II  PROFIL DAN GAMBARAN UMUM SATUAN PENDIDIKAN', page: '2', level: 0 },
-    { label: '2.1 Gambaran Umum Satuan Pendidikan', page: '2', level: 1 },
-    { label: '2.2 Identitas Lengkap Satuan Pendidikan', page: '2', level: 1 },
-    { label: '2.3 Ringkasan Eksekutif Perencanaan Berbasis Data', page: '2', level: 1 },
-    { label: 'BAB III  ANALISIS CAPAIAN RAPOR PENDIDIKAN', page: '3', level: 0 },
-    { label: '3.1 Deskripsi Umum Capaian Indikator Prioritas', page: '3', level: 1 },
-    { label: '3.2 Analisis Kekuatan, Area Prioritas, dan Akar Masalah', page: '3', level: 1 },
-    { label: '3.3 Visualisasi Capaian Indikator Prioritas', page: '3', level: 1 },
-    { label: '3.4 Profil Keseimbangan Capaian (Grafik Jaring Laba-Laba)', page: '4', level: 1 },
-    { label: '3.5 Rincian Tabel Indikator dan Akar Masalah', page: '5', level: 1 },
+    { label: 'HALAMAN SAMPUL', page: 'i', level: 0 },
+    { label: 'KATA PENGANTAR', page: 'ii', level: 0 },
+    { label: 'DAFTAR ISI', page: 'iii', level: 0 },
+    { label: 'DAFTAR TABEL', page: 'iv', level: 0 },
+    { label: 'DAFTAR GAMBAR', page: 'v', level: 0 },
+    { label: 'BAB I  PENDAHULUAN', page: '6', level: 0 },
+    { label: '1.1 Latar Belakang', page: '6', level: 1 },
+    { label: '1.2 Dasar Hukum', page: '6', level: 1 },
+    { label: '1.3 Tujuan Penyusunan', page: '6', level: 1 },
+    { label: '1.4 Ruang Lingkup dan Sistematika Laporan', page: '6', level: 1 },
+    { label: 'BAB II  PROFIL DAN GAMBARAN UMUM SATUAN PENDIDIKAN', page: '7', level: 0 },
+    { label: '2.1 Gambaran Umum Satuan Pendidikan', page: '7', level: 1 },
+    { label: '2.2 Identitas Lengkap Satuan Pendidikan', page: '7', level: 1 },
+    { label: '2.3 Ringkasan Eksekutif Perencanaan Berbasis Data', page: '7', level: 1 },
+    { label: 'BAB III  ANALISIS CAPAIAN RAPOR PENDIDIKAN', page: '8', level: 0 },
+    { label: '3.1 Deskripsi Umum Capaian Indikator Prioritas', page: '8', level: 1 },
+    { label: '3.2 Analisis Kekuatan, Area Prioritas, dan Akar Masalah', page: '8', level: 1 },
+    { label: '3.3 Visualisasi Capaian Indikator Prioritas', page: '8', level: 1 },
+    { label: '3.4 Profil Keseimbangan Capaian (Grafik Jaring Laba-Laba)', page: '9', level: 1 },
+    { label: '3.5 Rincian Tabel Indikator dan Akar Masalah', page: '10', level: 1 },
     { label: 'BAB IV  REKOMENDASI PROGRAM BENAHI', page: String(benahiStartPage), level: 0 },
     { label: 'BAB V  RENCANA KERJA JANGKA MENENGAH (RKJM 2025–2028)', page: rkjmPage, level: 0 },
     { label: `BAB VI  RENCANA KERJA JANGKA PENDEK (RKJP ${tahun})`, page: rkjpPage, level: 0 },
@@ -431,9 +431,9 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
   ];
 
   const listTables: Array<[string, string]> = [
-    ['Tabel 2.1 Identitas Lengkap Satuan Pendidikan', '2'],
-    ['Tabel 2.2 Ringkasan Capaian dan Perencanaan Berbasis Data', '2'],
-    ['Tabel 3.1 Rincian Indikator Rapor Pendidikan dan Akar Masalah', '5'],
+    ['Tabel 2.1 Identitas Lengkap Satuan Pendidikan', '7'],
+    ['Tabel 2.2 Ringkasan Capaian dan Perencanaan Berbasis Data', '7'],
+    ['Tabel 3.1 Rincian Indikator Rapor Pendidikan dan Akar Masalah', '10'],
     ['Tabel 4.1 Rekomendasi Program Benahi', benahiPageRangeLabel],
     ['Tabel 5.1 Rencana Kerja Jangka Menengah (RKJM 2025–2028)', rkjmPage],
     [`Tabel 6.1 Rencana Kerja Jangka Pendek (RKJP ${tahun})`, rkjpPage],
@@ -444,8 +444,8 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
   ];
 
   const listFigures: Array<[string, string]> = [
-    ['Gambar 3.1 Grafik Perbandingan Skor Indikator Prioritas', '3'],
-    ['Gambar 3.2 Grafik Jaring Laba-Laba (Radar) Keseimbangan Capaian Indikator', '4'],
+    ['Gambar 3.1 Grafik Perbandingan Skor Indikator Prioritas', '8'],
+    ['Gambar 3.2 Grafik Jaring Laba-Laba (Radar) Keseimbangan Capaian Indikator', '9'],
   ];
 
   return (
@@ -753,12 +753,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN i: KATA PENGANTAR (A4 Portrait)                       */}
+        {/* HALAMAN ii: KATA PENGANTAR (A4 Portrait)                      */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="Kata Pengantar"
-          pageLabel="i"
+          pageLabel="ii"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -853,12 +853,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN ii: DAFTAR ISI (A4 Portrait)                          */}
+        {/* HALAMAN iii: DAFTAR ISI (A4 Portrait)                         */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="Daftar Isi"
-          pageLabel="ii"
+          pageLabel="iii"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -888,12 +888,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN iii: DAFTAR TABEL (A4 Portrait)                       */}
+        {/* HALAMAN iv: DAFTAR TABEL (A4 Portrait)                        */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="Daftar Tabel"
-          pageLabel="iii"
+          pageLabel="iv"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -918,12 +918,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN iv: DAFTAR GAMBAR (A4 Portrait)                       */}
+        {/* HALAMAN v: DAFTAR GAMBAR (A4 Portrait)                        */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="Daftar Gambar"
-          pageLabel="iv"
+          pageLabel="v"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -948,12 +948,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN 1: BAB I PENDAHULUAN (A4 Portrait)                    */}
+        {/* HALAMAN 6: BAB I PENDAHULUAN (A4 Portrait)                    */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="BAB I. Pendahuluan"
-          pageLabel="1"
+          pageLabel="6"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -1040,12 +1040,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN 2: BAB II PROFIL SATUAN PENDIDIKAN (A4 Portrait)      */}
+        {/* HALAMAN 7: BAB II PROFIL SATUAN PENDIDIKAN (A4 Portrait)      */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="BAB II. Profil & Gambaran Umum Satuan Pendidikan"
-          pageLabel="2"
+          pageLabel="7"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -1192,12 +1192,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN 3: BAB III ANALISIS & GRAFIK (A4 Portrait)            */}
+        {/* HALAMAN 8: BAB III ANALISIS & GRAFIK (A4 Portrait)            */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="BAB III. Analisis Capaian Rapor Pendidikan & Grafik"
-          pageLabel="3"
+          pageLabel="8"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -1340,12 +1340,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN 4: BAB III (Lanjutan) GRAFIK JARING LABA-LABA (Portrait) */}
+        {/* HALAMAN 9: BAB III (Lanjutan) GRAFIK JARING LABA-LABA (Portrait) */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="portrait"
           label="BAB III (Lanjutan). Grafik Jaring Laba-Laba (Radar)"
-          pageLabel="4"
+          pageLabel="9"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}
@@ -1540,12 +1540,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         </ScaledPrintPage>
 
         {/* ============================================================ */}
-        {/* HALAMAN 5: BAB III (Lanjutan) TABEL INDIKATOR (A4 Landscape)  */}
+        {/* HALAMAN 10: BAB III (Lanjutan) TABEL INDIKATOR (A4 Landscape) */}
         {/* ============================================================ */}
         <ScaledPrintPage
           orientation="landscape"
           label="BAB III (Lanjutan). Tabel Indikator & Akar Masalah"
-          pageLabel="5"
+          pageLabel="10"
           schoolName={schoolName}
           availableWidth={availableWidth}
           zoomMode={zoomMode}

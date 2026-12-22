@@ -457,8 +457,9 @@ export async function exportPbdVectorPdf({
       registerPage(orientation, label);
     };
 
-    // Content page counter starting at 1 from BAB I (physical pages 1..5 are Cover, i, ii, iii, iv)
-    const currentContentPageNum = () => Math.max(1, doc.getNumberOfPages() - 5);
+    // Halaman 1..5 menggunakan angka Romawi (Cover = i [disembunyikan], Kata Pengantar = ii, Daftar Isi = iii, Daftar Tabel = iv, Daftar Gambar = v)
+    // Setelah Daftar Gambar (BAB I dst), penomoran melanjutkan angka Arab mulai dari 6
+    const currentContentPageNum = () => doc.getNumberOfPages();
 
     const drawPortraitChapterHeading = (roman: string, title: string): number => {
       const y0 = PORTRAIT.top + 2;
@@ -612,7 +613,7 @@ export async function exportPbdVectorPdf({
 
       const pagesAfter = doc.getNumberOfPages();
       for (let p = pagesBefore + 1; p <= pagesAfter; p++) {
-        registerPage(orientation, String(p - 5));
+        registerPage(orientation, String(p));
       }
       const lastTable = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable;
       return {
@@ -800,10 +801,10 @@ export async function exportPbdVectorPdf({
     }
 
     // =========================================================================
-    // HALAMAN i: KATA PENGANTAR
+    // HALAMAN ii: KATA PENGANTAR (Cover = i, tidak ditampilkan)
     // =========================================================================
     onProgress?.('Menyusun Kata Pengantar...');
-    addNewPage('portrait', 'i');
+    addNewPage('portrait', 'ii');
     let y = PORTRAIT.top + 4;
     doc.setFont('times', 'bold');
     doc.setFontSize(13);
@@ -843,19 +844,19 @@ export async function exportPbdVectorPdf({
       doc.text(`NIP ${school.nipKepsek}`, sigX, y + 31.5, { align: 'center' });
     }
 
-    // Reserve Pages ii, iii, iv (Daftar Isi, Daftar Tabel, Daftar Gambar) — filled accurately at the end!
-    addNewPage('portrait', 'ii');
-    const tocPhysicalPage = doc.getNumberOfPages();
+    // Reserve Pages iii, iv, v (Daftar Isi, Daftar Tabel, Daftar Gambar) — filled accurately at the end!
     addNewPage('portrait', 'iii');
-    const listTablesPhysicalPage = doc.getNumberOfPages();
+    const tocPhysicalPage = doc.getNumberOfPages();
     addNewPage('portrait', 'iv');
+    const listTablesPhysicalPage = doc.getNumberOfPages();
+    addNewPage('portrait', 'v');
     const listFiguresPhysicalPage = doc.getNumberOfPages();
 
     // =========================================================================
     // BAB I: PENDAHULUAN
     // =========================================================================
     onProgress?.('Menyusun BAB I–III...');
-    addNewPage('portrait', '1');
+    addNewPage('portrait', String(currentContentPageNum() + 1));
     const pBab1 = currentContentPageNum();
     y = drawPortraitChapterHeading('BAB I', 'Pendahuluan');
 
@@ -1853,11 +1854,11 @@ export async function exportPbdVectorPdf({
     ty += 11;
 
     const tocEntries: Array<{ label: string; page: string; level: 0 | 1 }> = [
-      { label: 'HALAMAN SAMPUL', page: '-', level: 0 },
-      { label: 'KATA PENGANTAR', page: 'i', level: 0 },
-      { label: 'DAFTAR ISI', page: 'ii', level: 0 },
-      { label: 'DAFTAR TABEL', page: 'iii', level: 0 },
-      { label: 'DAFTAR GAMBAR', page: 'iv', level: 0 },
+      { label: 'HALAMAN SAMPUL', page: 'i', level: 0 },
+      { label: 'KATA PENGANTAR', page: 'ii', level: 0 },
+      { label: 'DAFTAR ISI', page: 'iii', level: 0 },
+      { label: 'DAFTAR TABEL', page: 'iv', level: 0 },
+      { label: 'DAFTAR GAMBAR', page: 'v', level: 0 },
       { label: 'BAB I  PENDAHULUAN', page: String(pBab1), level: 0 },
       { label: '1.1 Latar Belakang', page: String(pBab1), level: 1 },
       { label: '1.2 Dasar Hukum', page: String(pBab1), level: 1 },

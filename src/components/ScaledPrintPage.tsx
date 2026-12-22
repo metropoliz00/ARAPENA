@@ -88,10 +88,6 @@ export function ScaledPrintPage({
         style={{ width: `${scaledWidth}px`, maxWidth: '100%' }}
       >
         <span className="font-medium text-slate-600 truncate">{label}</span>
-        <span className="font-mono tabular-nums shrink-0 text-slate-500">
-          {orientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape'}
-          {pageLabel ? ` · Hal. ${pageLabel}` : ''} · {Math.round(scale * 100)}%
-        </span>
       </div>
 
       {/* Wadah reservasi ukuran hasil skala agar nol celah kosong */}
