@@ -701,7 +701,7 @@ export function AdminMonitoringView({
                 </div>
                 <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
+                    className={`h-full rounded-full transition-[width] duration-250 ease-out ${
                       pct >= 80
                         ? 'bg-emerald-600'
                         : pct >= 30

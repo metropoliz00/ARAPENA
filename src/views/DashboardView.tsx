@@ -65,7 +65,7 @@ export function DashboardView({
           <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full blur-2xl pointer-events-none -mr-20 -mt-20" />
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
             <div className="space-y-2 max-w-2xl min-w-0">
-              <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-semibold text-brand-200 max-w-full">
+              <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full bg-white/12 border border-white/15 text-[11px] sm:text-xs font-semibold text-brand-200 max-w-full">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                 <span>Panel Administrator Dinas Pendidikan</span>
                 <span className="text-white/40">·</span>
@@ -145,10 +145,10 @@ export function DashboardView({
             className="bg-white rounded-2xl p-6 border border-slate-200/80 hover:border-brand-400 card-interactive cursor-pointer group animate-fade-in delay-2 relative overflow-hidden"
           >
             <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-purple-50 text-brand-700 flex items-center justify-center font-bold mb-3.5 transition-all duration-300 group-hover:bg-brand-700 group-hover:text-white group-hover:scale-105 shadow-xs">
+              <div className="w-12 h-12 rounded-xl bg-purple-50 text-brand-700 flex items-center justify-center font-bold mb-3.5 transition-[background-color,color,transform] duration-150 ease-out group-hover:bg-brand-700 group-hover:text-white group-hover:scale-105 shadow-xs">
                 <School className="w-6 h-6" />
               </div>
-              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-brand-700 group-hover:translate-x-1 transition-all duration-200" />
+              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-brand-700 group-hover:translate-x-1 transition-[color,transform] duration-150 ease-out" />
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-brand-700 transition-colors">
               Manajemen Satuan Pendidikan &amp; Akun
@@ -163,10 +163,10 @@ export function DashboardView({
             className="bg-white rounded-2xl p-6 border border-slate-200/80 hover:border-emerald-400 card-interactive cursor-pointer group animate-fade-in delay-3 relative overflow-hidden"
           >
             <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold mb-3.5 transition-all duration-300 group-hover:bg-emerald-600 group-hover:text-white group-hover:scale-105 shadow-xs">
+              <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold mb-3.5 transition-[background-color,color,transform] duration-150 ease-out group-hover:bg-emerald-600 group-hover:text-white group-hover:scale-105 shadow-xs">
                 <LineChart className="w-6 h-6" />
               </div>
-              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-emerald-700 group-hover:translate-x-1 transition-all duration-200" />
+              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-emerald-700 group-hover:translate-x-1 transition-[color,transform] duration-150 ease-out" />
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
               Monitoring Progres PBD Kabupaten
@@ -181,10 +181,10 @@ export function DashboardView({
             className="bg-white rounded-2xl p-6 border border-slate-200/80 hover:border-amber-400 card-interactive cursor-pointer group animate-fade-in delay-4 relative overflow-hidden"
           >
             <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold mb-3.5 transition-all duration-300 group-hover:bg-amber-600 group-hover:text-white group-hover:scale-105 shadow-xs">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold mb-3.5 transition-[background-color,color,transform] duration-150 ease-out group-hover:bg-amber-600 group-hover:text-white group-hover:scale-105 shadow-xs">
                 <Settings className="w-6 h-6" />
               </div>
-              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-amber-700 group-hover:translate-x-1 transition-all duration-200" />
+              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-amber-700 group-hover:translate-x-1 transition-[color,transform] duration-150 ease-out" />
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-amber-700 transition-colors">
               Pengaturan Sistem &amp; Logo Instansi
@@ -199,10 +199,10 @@ export function DashboardView({
             className="bg-white rounded-2xl p-6 border border-slate-200/80 hover:border-blue-400 card-interactive cursor-pointer group animate-fade-in delay-5 relative overflow-hidden"
           >
             <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold mb-3.5 transition-all duration-300 group-hover:bg-blue-600 group-hover:text-white group-hover:scale-105 shadow-xs">
+              <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold mb-3.5 transition-[background-color,color,transform] duration-150 ease-out group-hover:bg-blue-600 group-hover:text-white group-hover:scale-105 shadow-xs">
                 <Database className="w-6 h-6" />
               </div>
-              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-blue-700 group-hover:translate-x-1 transition-all duration-200" />
+              <ArrowRight className="w-5 h-5 text-slate-300 group-hover:text-blue-700 group-hover:translate-x-1 transition-[color,transform] duration-150 ease-out" />
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-700 transition-colors">
               Cadangan &amp; Pemulihan Data
@@ -294,7 +294,7 @@ export function DashboardView({
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full blur-2xl pointer-events-none -mr-20 -mt-20" />
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
           <div className="space-y-2 max-w-2xl min-w-0">
-            <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] sm:text-xs font-semibold text-brand-200 max-w-full">
+            <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1 rounded-full bg-white/12 border border-white/15 text-[11px] sm:text-xs font-semibold text-brand-200 max-w-full">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <span>Tahun Anggaran {adminSettings.tahun || '2026'}</span>
               {adminSettings.instansi && (
@@ -448,7 +448,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('upload')}
-                className="mt-4 inline-flex items-center gap-2 bg-gradient-to-r from-brand-700 to-purple-800 hover:opacity-95 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-md transition-all duration-200 cursor-pointer active:scale-95"
+                className="mt-4 inline-flex items-center gap-2 bg-gradient-to-r from-brand-700 to-purple-800 hover:opacity-95 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-md transition-[opacity,transform] duration-150 ease-out cursor-pointer active:scale-95"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Upload Rapor Sekarang</span>
@@ -480,7 +480,7 @@ export function DashboardView({
                 </div>
                 <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden shadow-inner">
                   <div
-                    className={`h-full rounded-full transition-all duration-700 ease-out ${step.color}`}
+                    className={`h-full rounded-full transition-[width] duration-300 ease-out ${step.color}`}
                     style={{ width: `${step.pct}%` }}
                   />
                 </div>

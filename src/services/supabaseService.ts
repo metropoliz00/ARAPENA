@@ -11,6 +11,14 @@ import type {
   UserRole,
 } from '../types/arapena';
 import { DEFAULT_BOSP_CONFIG, DEFAULT_STATE } from '../data/dictionaries';
+import {
+  getWorkspaceKey,
+  getYearSnapshotBackupId,
+  parseWorkspaceKey,
+  resolveWorkspaceForSchoolYear,
+  workspaceHasData,
+  YEAR_WS_BACKUP_PREFIX,
+} from '../utils/workspaceUtils';
 
 const CONFIG_STORAGE_KEY = 'arapena_supabase_config_v1';
 const LEGACY_URL_KEY = 'arapena_sb_url';
@@ -208,9 +216,115 @@ export async function pushStateToSupabase(
       };
     }
 
-    // Mode Terstruktur (Multi-Sekolah)
+    // Mode Terstruktur (Multi-Sekolah + Multi-Tahun)
     const activeNpsn = state.school.npsn.trim();
-    const progress = computeWorkspaceProgress(state);
+    const activeWsSnapshot: SchoolWorkspace = {
+      tahun: tahunAktif,
+      indicators: state.indicators || [],
+      laporanRapor: state.laporanRapor,
+      laporanRaporMeta: state.laporanRaporMeta,
+      uploadedFile: state.uploadedFile,
+      benahi: state.benahi || [],
+      benahiSaved: Boolean(state.benahiSaved),
+      benahiSavedAt: state.benahiSavedAt,
+      rkjm: state.rkjm || [],
+      rkjp: state.rkjp || [],
+      rkt: state.rkt || [],
+      arkas: state.arkas || [],
+      bospConfig: {
+        ...(state.bospConfig || DEFAULT_BOSP_CONFIG),
+        ...({
+          _pengawas: state.school.pengawas || '',
+          _nipPengawas: state.school.nipPengawas || '',
+        } as Record<string, unknown>),
+      } as SchoolWorkspace['bospConfig'],
+      logo: state.school.logo,
+      updatedAt: now,
+    };
+
+    const activeHasData = workspaceHasData(activeWsSnapshot);
+
+    // Kumpulkan snapshot per (npsn, tahun) yang memiliki data agar tidak pernah hilang saat pindah tahun
+    const yearBackupRowsMap = new Map<
+      string,
+      { id: string; npsn: string; school_name: string; tahun: string; payload: SchoolWorkspace; updated_at: string }
+    >();
+
+    // Cari snapshot tahun lain yang terisi milik sekolah aktif (menjaga v_monitoring_sekolah & progress tetap akurat saat melihat tahun kosong)
+    let fallbackPopulatedForActive: { tahun: string; ws: SchoolWorkspace } | null = null;
+    const otherSchoolPrimaryWs = new Map<string, { tahun: string; ws: SchoolWorkspace }>();
+
+    const schoolNameByNpsn = new Map<string, string>();
+    if (activeNpsn && state.school.name.trim()) {
+      schoolNameByNpsn.set(activeNpsn, state.school.name.trim());
+    }
+    for (const s of state.adminSchools || []) {
+      if (s.npsn && !schoolNameByNpsn.has(s.npsn)) {
+        schoolNameByNpsn.set(s.npsn, s.name || '');
+      }
+    }
+
+    for (const [rawKey, rawWs] of Object.entries(state.schoolDataMap || {})) {
+      if (!rawWs) continue;
+      const parsed = parseWorkspaceKey(rawKey);
+      const entryNpsn = parsed.npsn;
+      const entryTahun = parsed.tahun || rawWs.tahun || tahunAktif;
+      if (!entryNpsn) continue;
+      if (!workspaceHasData(rawWs)) continue;
+
+      const normalizedWs: SchoolWorkspace = {
+        ...rawWs,
+        tahun: entryTahun,
+        rkjp: rawWs.rkjp || [],
+      };
+      const backupId = getYearSnapshotBackupId(entryNpsn, entryTahun);
+      yearBackupRowsMap.set(backupId, {
+        id: backupId,
+        npsn: entryNpsn,
+        school_name: schoolNameByNpsn.get(entryNpsn) || '',
+        tahun: entryTahun,
+        payload: normalizedWs,
+        updated_at: now,
+      });
+
+      if (entryNpsn === activeNpsn && entryTahun !== tahunAktif) {
+        if (
+          !fallbackPopulatedForActive ||
+          (normalizedWs.updatedAt || '') > (fallbackPopulatedForActive.ws.updatedAt || '')
+        ) {
+          fallbackPopulatedForActive = { tahun: entryTahun, ws: normalizedWs };
+        }
+      } else if (entryNpsn !== activeNpsn) {
+        const existing = otherSchoolPrimaryWs.get(entryNpsn);
+        if (
+          !existing ||
+          entryTahun === tahunAktif ||
+          (normalizedWs.updatedAt || '') > (existing.ws.updatedAt || '')
+        ) {
+          otherSchoolPrimaryWs.set(entryNpsn, { tahun: entryTahun, ws: normalizedWs });
+        }
+      }
+    }
+
+    if (activeNpsn && activeHasData) {
+      const activeBackupId = getYearSnapshotBackupId(activeNpsn, tahunAktif);
+      yearBackupRowsMap.set(activeBackupId, {
+        id: activeBackupId,
+        npsn: activeNpsn,
+        school_name: state.school.name.trim(),
+        tahun: tahunAktif,
+        payload: activeWsSnapshot,
+        updated_at: now,
+      });
+    }
+
+    const effectiveActiveWs = activeHasData
+      ? activeWsSnapshot
+      : fallbackPopulatedForActive?.ws || activeWsSnapshot;
+    const effectiveActiveTahun = activeHasData
+      ? tahunAktif
+      : fallbackPopulatedForActive?.tahun || tahunAktif;
+    const progress = computeWorkspaceProgress(effectiveActiveWs);
 
     const schoolRows = [
       ...(activeNpsn && state.school.name.trim()
@@ -285,29 +399,34 @@ export async function pushStateToSupabase(
         ? [
             {
               npsn: activeNpsn,
-              tahun: tahunAktif,
-              indicators: state.indicators || [],
-              laporan_rapor: state.laporanRapor || [],
-              laporan_rapor_meta: state.laporanRaporMeta || null,
-              uploaded_file: state.uploadedFile || null,
-              benahi: state.benahi || [],
-              benahi_saved: Boolean(state.benahiSaved),
-              benahi_saved_at: state.benahiSavedAt || null,
-              rkjm: state.rkjm || [],
-              rkjp: state.rkjp || [],
-              rkt: state.rkt || [],
-              arkas: state.arkas || [],
-              bosp_config: state.bospConfig || DEFAULT_BOSP_CONFIG,
+              tahun: effectiveActiveTahun,
+              indicators: effectiveActiveWs.indicators || [],
+              laporan_rapor: effectiveActiveWs.laporanRapor || [],
+              laporan_rapor_meta: effectiveActiveWs.laporanRaporMeta || null,
+              uploaded_file: effectiveActiveWs.uploadedFile || null,
+              benahi: effectiveActiveWs.benahi || [],
+              benahi_saved: Boolean(effectiveActiveWs.benahiSaved),
+              benahi_saved_at: effectiveActiveWs.benahiSavedAt || null,
+              rkjm: effectiveActiveWs.rkjm || [],
+              rkjp: effectiveActiveWs.rkjp || [],
+              rkt: effectiveActiveWs.rkt || [],
+              arkas: effectiveActiveWs.arkas || [],
+              bosp_config: {
+                ...(effectiveActiveWs.bospConfig || DEFAULT_BOSP_CONFIG),
+                _pengawas: state.school.pengawas || '',
+                _nipPengawas: state.school.nipPengawas || '',
+              },
               updated_at: now,
             },
           ]
         : [];
 
-    for (const [npsn, ws] of Object.entries(state.schoolDataMap || {})) {
-      if (npsn && npsn !== activeNpsn && schoolRows.some((r) => r.npsn === npsn)) {
+    for (const [entryNpsn, entry] of otherSchoolPrimaryWs.entries()) {
+      if (entryNpsn && entryNpsn !== activeNpsn && schoolRows.some((r) => r.npsn === entryNpsn)) {
+        const ws = entry.ws;
         wsRows.push({
-          npsn,
-          tahun: tahunAktif,
+          npsn: entryNpsn,
+          tahun: entry.tahun,
           indicators: ws.indicators || [],
           laporan_rapor: ws.laporanRapor || [],
           laporan_rapor_meta: ws.laporanRaporMeta || null,
@@ -330,6 +449,17 @@ export async function pushStateToSupabase(
         .from('arapena_workspaces')
         .upsert(wsRows, { onConflict: 'npsn' });
       if (wsErr) throw wsErr;
+    }
+
+    // Simpan setiap tahun yang memiliki data secara terpisah di arapena_backup (tanpa migrasi SQL)
+    const yearBackupRows = Array.from(yearBackupRowsMap.values());
+    if (yearBackupRows.length > 0) {
+      const { error: yrErr } = await client
+        .from('arapena_backup')
+        .upsert(yearBackupRows, { onConflict: 'id' });
+      if (yrErr && !isMissingTableError(yrErr)) {
+        throw yrErr;
+      }
     }
 
     const { error: setErr } = await client.from('arapena_settings').upsert(
@@ -399,11 +529,15 @@ export async function pullStateFromSupabase(
       return { ok: true, message: 'Data berhasil dimuat dari database.', state: merged };
     }
 
-    const [schoolsRes, workspacesRes, settingsRes, usersRes] = await Promise.all([
+    const [schoolsRes, workspacesRes, settingsRes, usersRes, yearBackupsRes] = await Promise.all([
       client.from('arapena_schools').select('*').order('name', { ascending: true }),
       client.from('arapena_workspaces').select('*'),
       client.from('arapena_settings').select('*').eq('id', 'global').maybeSingle(),
       client.from('arapena_users_safe').select('*').order('created_at', { ascending: true }),
+      client
+        .from('arapena_backup')
+        .select('id, npsn, tahun, payload, updated_at')
+        .like('id', `${YEAR_WS_BACKUP_PREFIX}%`),
     ]);
 
     if (schoolsRes.error) throw schoolsRes.error;
@@ -412,8 +546,10 @@ export async function pullStateFromSupabase(
 
     const schoolsData = schoolsRes.data || [];
     const workspacesData = workspacesRes.data || [];
+    const yearBackupsData =
+      !yearBackupsRes.error && Array.isArray(yearBackupsRes.data) ? yearBackupsRes.data : [];
 
-    if (!schoolsData.length && !workspacesData.length) {
+    if (!schoolsData.length && !workspacesData.length && !yearBackupsData.length) {
       return { ok: false, message: 'Database Supabase masih kosong. Simpan/Kirim data terlebih dahulu.' };
     }
 
@@ -432,9 +568,19 @@ export async function pullStateFromSupabase(
     }));
 
     const schoolDataMap: Record<string, SchoolWorkspace> = {};
+    const primaryBospMetaByNpsn = new Map<string, Record<string, unknown>>();
+
+    // 1. Seed dari arapena_workspaces (kompatibilitas data lama) di bawah kunci komposit npsn::tahun
     for (const row of workspacesData) {
       const r = row as Record<string, unknown>;
-      schoolDataMap[String(row.npsn)] = {
+      const rowNpsn = String(row.npsn || '').trim();
+      const rowTahun = String(r.tahun || settingsRes.data?.tahun || currentState.adminSettings?.tahun || '2026').trim();
+      if (!rowNpsn) continue;
+      if (r.bosp_config && typeof r.bosp_config === 'object') {
+        primaryBospMetaByNpsn.set(rowNpsn, r.bosp_config as Record<string, unknown>);
+      }
+      const wsObj: SchoolWorkspace = {
+        tahun: rowTahun,
         indicators: Array.isArray(row.indicators) ? row.indicators : [],
         laporanRapor: Array.isArray(r.laporan_rapor)
           ? (r.laporan_rapor as SchoolWorkspace['laporanRapor'])
@@ -453,7 +599,46 @@ export async function pullStateFromSupabase(
           (r.bosp_config as SchoolWorkspace['bospConfig']) || DEFAULT_BOSP_CONFIG,
         updatedAt: row.updated_at,
       };
+      if (workspaceHasData(wsObj)) {
+        schoolDataMap[getWorkspaceKey(rowNpsn, rowTahun)] = wsObj;
+      }
     }
+
+    // 2. Overlay snapshot per-tahun dari arapena_backup (sumber utama multi-tahun)
+    for (const row of yearBackupsData) {
+      const r = row as {
+        id?: string;
+        npsn?: string;
+        tahun?: string;
+        payload?: Partial<SchoolWorkspace>;
+        updated_at?: string;
+      };
+      const rowNpsn = String(r.npsn || '').trim();
+      const rowTahun = String(r.tahun || r.payload?.tahun || '').trim();
+      if (!rowNpsn || !rowTahun || !r.payload || typeof r.payload !== 'object') continue;
+      const p = r.payload;
+      const wsObj: SchoolWorkspace = {
+        tahun: rowTahun,
+        indicators: Array.isArray(p.indicators) ? p.indicators : [],
+        laporanRapor: Array.isArray(p.laporanRapor) ? p.laporanRapor : undefined,
+        laporanRaporMeta: p.laporanRaporMeta || undefined,
+        uploadedFile: p.uploadedFile || undefined,
+        benahi: Array.isArray(p.benahi) ? p.benahi : [],
+        benahiSaved: Boolean(p.benahiSaved),
+        benahiSavedAt: typeof p.benahiSavedAt === 'string' ? p.benahiSavedAt : undefined,
+        rkjm: Array.isArray(p.rkjm) ? p.rkjm : [],
+        rkjp: Array.isArray(p.rkjp) ? p.rkjp : [],
+        rkt: Array.isArray(p.rkt) ? p.rkt : [],
+        arkas: Array.isArray(p.arkas) ? p.arkas : [],
+        bospConfig: p.bospConfig || DEFAULT_BOSP_CONFIG,
+        logo: typeof p.logo === 'string' ? p.logo : undefined,
+        updatedAt: r.updated_at || p.updatedAt,
+      };
+      schoolDataMap[getWorkspaceKey(rowNpsn, rowTahun)] = wsObj;
+    }
+
+    const activeTahun =
+      settingsRes.data?.tahun || currentState.adminSettings?.tahun || '2026';
 
     const desiredNpsn = preferredNpsn || currentState.school.npsn;
     const activeNpsn =
@@ -474,20 +659,11 @@ export async function pullStateFromSupabase(
         })
       | undefined;
 
-    const activeWs = schoolDataMap[activeNpsn] || {
-      indicators: [],
-      laporanRapor: undefined,
-      laporanRaporMeta: undefined,
-      uploadedFile: undefined,
-      benahi: [],
-      benahiSaved: false,
-      benahiSavedAt: undefined,
-      rkjm: [],
-      rkjp: [],
-      rkt: [],
-      arkas: [],
-      bospConfig: DEFAULT_BOSP_CONFIG,
-    };
+    const activeWs = resolveWorkspaceForSchoolYear(schoolDataMap, activeNpsn, activeTahun, {
+      fallbackBospConfig: DEFAULT_BOSP_CONFIG,
+      allowUntaggedLegacy: false,
+    });
+    const activePrimaryBospMeta = primaryBospMetaByNpsn.get(activeNpsn);
 
     const users: AppUserAccount[] = !usersRes.error && Array.isArray(usersRes.data)
       ? usersRes.data.map((u: Record<string, unknown>) => ({
@@ -517,6 +693,26 @@ export async function pullStateFromSupabase(
             kepsek: activeSchoolRow.kepsek || '',
             nipKepsek: activeSchoolRow.nip_kepsek || '',
             komite: activeSchoolRow.komite || '',
+            pengawas:
+              typeof (activeWs.bospConfig as unknown as Record<string, unknown> | undefined)
+                ?._pengawas === 'string' &&
+              String((activeWs.bospConfig as unknown as Record<string, unknown>)._pengawas).trim()
+                ? String((activeWs.bospConfig as unknown as Record<string, unknown>)._pengawas)
+                : typeof activePrimaryBospMeta?._pengawas === 'string'
+                  ? String(activePrimaryBospMeta._pengawas)
+                  : typeof activeSchoolRow.pengawas === 'string'
+                    ? activeSchoolRow.pengawas
+                    : currentState.school.pengawas || '',
+            nipPengawas:
+              typeof (activeWs.bospConfig as unknown as Record<string, unknown> | undefined)
+                ?._nipPengawas === 'string' &&
+              String((activeWs.bospConfig as unknown as Record<string, unknown>)._nipPengawas).trim()
+                ? String((activeWs.bospConfig as unknown as Record<string, unknown>)._nipPengawas)
+                : typeof activePrimaryBospMeta?._nipPengawas === 'string'
+                  ? String(activePrimaryBospMeta._nipPengawas)
+                  : typeof activeSchoolRow.nip_pengawas === 'string'
+                    ? activeSchoolRow.nip_pengawas
+                    : currentState.school.nipPengawas || '',
             alamat: typeof activeSchoolRow.alamat === 'string' ? activeSchoolRow.alamat : currentState.school.alamat || '',
             email: typeof activeSchoolRow.email === 'string' ? activeSchoolRow.email : currentState.school.email || '',
             logo: typeof activeSchoolRow.logo === 'string' && activeSchoolRow.logo ? activeSchoolRow.logo : undefined,
@@ -575,9 +771,32 @@ export async function deleteSchoolFromSupabase(
   try {
     const { error } = await client.from('arapena_schools').delete().eq('npsn', npsn);
     if (error) throw error;
+    void client
+      .from('arapena_backup')
+      .delete()
+      .like('id', `${YEAR_WS_BACKUP_PREFIX}${npsn}_%`);
     return { ok: true, message: `Sekolah NPSN ${npsn} dihapus dari database.` };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function deleteYearWorkspaceFromSupabase(
+  npsn: string,
+  tahun: string,
+  config: SupabaseConfig
+): Promise<{ ok: boolean }> {
+  const client = getSupabaseClient(config);
+  if (!client || !npsn || !tahun) return { ok: false };
+  try {
+    const backupId = getYearSnapshotBackupId(npsn, tahun);
+    const { error } = await client.from('arapena_backup').delete().eq('id', backupId);
+    if (error && !isMissingTableError(error)) {
+      return { ok: false };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false };
   }
 }
 

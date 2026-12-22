@@ -12,6 +12,7 @@ import { EditableFormattedCell } from '../components/FormattedCellText';
 import { parseIndicatorCode, sortRowsHierarchically } from '../utils/hierarchyUtils';
 import { BrandMark } from '../components/BrandMark';
 import { SaveDatabaseButton } from '../components/SaveDatabaseButton';
+import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
 
 interface RkjpViewProps {
   tahun: string;
@@ -160,7 +161,11 @@ export function RkjpView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() =>
+                    printWithDocumentName(
+                      buildPbdDocumentFilename(school.npsn, school.name, tahun)
+                    )
+                  }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />

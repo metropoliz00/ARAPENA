@@ -6,6 +6,8 @@ export const A4_LANDSCAPE_PX = { width: 1123, minHeight: 794 };
 interface ScaledPrintPageProps {
   orientation: 'portrait' | 'landscape';
   isFirst?: boolean;
+  isCover?: boolean;
+  hideFooter?: boolean;
   label: string;
   pageLabel: string;
   schoolName: string;
@@ -22,6 +24,8 @@ interface ScaledPrintPageProps {
 export function ScaledPrintPage({
   orientation,
   isFirst = false,
+  isCover = false,
+  hideFooter = false,
   label,
   pageLabel,
   schoolName,
@@ -54,8 +58,9 @@ export function ScaledPrintPage({
 
   const scaledWidth = Math.round(dims.width * scale);
   const scaledHeight = Math.round(contentHeight * scale);
-  const printPageClass =
-    orientation === 'landscape'
+  const printPageClass = isCover
+    ? 'print-cover-page'
+    : orientation === 'landscape'
       ? isFirst
         ? 'print-landscape-first'
         : 'print-landscape'
@@ -65,8 +70,15 @@ export function ScaledPrintPage({
 
   const padClass =
     orientation === 'portrait'
-      ? 'pt-[53px] px-[45px] pb-[68px]'
-      : 'pt-[45px] px-[45px] pb-[68px]';
+      ? 'p-[25mm]'
+      : 'pt-[25mm] px-[10mm] pb-[10mm]';
+
+  const footerPosClass =
+    orientation === 'portrait'
+      ? 'left-[25mm] right-[25mm] bottom-[10mm]'
+      : 'left-[10mm] right-[10mm] bottom-[2.5mm]';
+
+  const shouldShowFooter = !isCover && !hideFooter;
 
   return (
     <section className="print-sheet-wrapper flex flex-col items-center">
@@ -77,7 +89,8 @@ export function ScaledPrintPage({
       >
         <span className="font-medium text-slate-600 truncate">{label}</span>
         <span className="font-mono tabular-nums shrink-0 text-slate-500">
-          {orientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape'} · {Math.round(scale * 100)}%
+          {orientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape'}
+          {pageLabel ? ` · Hal. ${pageLabel}` : ''} · {Math.round(scale * 100)}%
         </span>
       </div>
 
@@ -100,14 +113,18 @@ export function ScaledPrintPage({
           <div className="print-sheet-body flex-1 flex flex-col">{children}</div>
 
           {/* Footer pratinjau agar identik dengan margin @page saat cetak */}
-          <div className="no-print absolute left-[45px] right-[45px] bottom-[22px] pt-2 border-t border-slate-300 flex items-center justify-between gap-4 text-[10px] text-slate-500">
-            <span className="truncate">
-              ARAPENA | Analisis Rapor Pendidikan {schoolName || 'Satuan Pendidikan'}
-            </span>
-            <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
-              Halaman {pageLabel}
-            </span>
-          </div>
+          {shouldShowFooter && (
+            <div
+              className={`no-print absolute ${footerPosClass} pt-1.5 border-t border-slate-300 flex items-center justify-between gap-4 text-[10px] text-slate-500`}
+            >
+              <span className="truncate">
+                Dokumen Laporan PBD · {schoolName || 'Satuan Pendidikan'}
+              </span>
+              <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
+                Halaman {pageLabel}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </section>

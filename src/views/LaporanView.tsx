@@ -7,6 +7,7 @@ import { FormattedCellText } from '../components/FormattedCellText';
 import { StatusText } from '../components/StatusText';
 import { LaporanRaporView } from './LaporanRaporView';
 import { SaveDatabaseButton } from '../components/SaveDatabaseButton';
+import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
 
 interface LaporanViewProps {
   state: AppState;
@@ -113,7 +114,15 @@ export function LaporanView({ state, savingDb = false, onSaveDb, onNavigate }: L
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() =>
+              printWithDocumentName(
+                buildPbdDocumentFilename(
+                  school.npsn,
+                  school.name,
+                  adminSettings.tahun || '2026'
+                )
+              )
+            }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />

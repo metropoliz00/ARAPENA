@@ -15,6 +15,7 @@ import type {
   RkjpItem,
   RktItem,
   SchoolProfile,
+  SchoolWorkspace,
   StandarNasionalKode,
   SupabaseConfig,
   ToastItem,
@@ -34,6 +35,7 @@ import {
   computeWorkspaceProgress,
   deleteSchoolFromSupabase,
   deleteSupabaseUser,
+  deleteYearWorkspaceFromSupabase,
   listSupabaseUsers,
   loadReferensiFromSupabase,
   loadSupabaseConfig,
@@ -45,6 +47,11 @@ import {
   saveSupabaseUser,
   testSupabaseConnection,
 } from './services/supabaseService';
+import {
+  getWorkspaceKey,
+  resolveWorkspaceForSchoolYear,
+  workspaceHasData,
+} from './utils/workspaceUtils';
 import {
   computeBenahiPriority,
   detectStandarFromText,
@@ -337,12 +344,16 @@ function withUpdatedProgress(state: AppState): AppState {
         },
       ];
 
+  const activeTahun = (state.adminSettings?.tahun || '2026').trim();
+  const wsKey = getWorkspaceKey(npsn, activeTahun);
+
   return {
     ...state,
     adminSchools,
     schoolDataMap: {
       ...state.schoolDataMap,
-      [npsn]: {
+      [wsKey]: {
+        tahun: activeTahun,
         indicators: state.indicators,
         laporanRapor: state.laporanRapor,
         laporanRaporMeta: state.laporanRaporMeta,
@@ -360,6 +371,74 @@ function withUpdatedProgress(state: AppState): AppState {
       },
     },
   };
+}
+
+function switchStateToYear(prev: AppState, nextTahun: string): AppState {
+  const cleanPrevTahun = (prev.adminSettings?.tahun || '2026').trim();
+  const cleanNextTahun = (nextTahun || '2026').trim();
+  const npsn = (prev.school.npsn || '').trim();
+
+  if (cleanPrevTahun === cleanNextTahun) {
+    return prev;
+  }
+
+  const savedMap: Record<string, SchoolWorkspace> = { ...prev.schoolDataMap };
+  if (npsn) {
+    const prevKey = getWorkspaceKey(npsn, cleanPrevTahun);
+    const outgoingWs: SchoolWorkspace = {
+      tahun: cleanPrevTahun,
+      indicators: prev.indicators,
+      laporanRapor: prev.laporanRapor,
+      laporanRaporMeta: prev.laporanRaporMeta,
+      uploadedFile: prev.uploadedFile,
+      benahi: prev.benahi,
+      benahiSaved: Boolean(prev.benahiSaved),
+      benahiSavedAt: prev.benahiSavedAt,
+      rkjm: prev.rkjm,
+      rkjp: prev.rkjp,
+      rkt: prev.rkt,
+      arkas: prev.arkas,
+      bospConfig: prev.bospConfig || DEFAULT_BOSP_CONFIG,
+      logo: prev.school.logo,
+      updatedAt: new Date().toISOString(),
+    };
+    if (workspaceHasData(outgoingWs) || savedMap[prevKey]) {
+      savedMap[prevKey] = outgoingWs;
+    }
+  }
+
+  const nextWs = resolveWorkspaceForSchoolYear(savedMap, npsn, cleanNextTahun, {
+    fallbackLogo: prev.school.logo,
+    fallbackBospConfig: DEFAULT_BOSP_CONFIG,
+    allowUntaggedLegacy: false,
+  });
+
+  const nextState: AppState = {
+    ...prev,
+    adminSettings: { ...prev.adminSettings, tahun: cleanNextTahun },
+    indicators: nextWs.indicators,
+    laporanRapor: nextWs.laporanRapor,
+    laporanRaporMeta: nextWs.laporanRaporMeta,
+    uploadedFile: nextWs.uploadedFile,
+    benahi: nextWs.benahi,
+    benahiSaved: Boolean(nextWs.benahiSaved),
+    benahiSavedAt: nextWs.benahiSavedAt,
+    rkjm: nextWs.rkjm,
+    rkjp: nextWs.rkjp || [],
+    rkt: nextWs.rkt,
+    arkas: nextWs.arkas,
+    bospConfig: nextWs.bospConfig || DEFAULT_BOSP_CONFIG,
+    schoolDataMap: savedMap,
+  };
+
+  return npsn
+    ? {
+        ...nextState,
+        adminSchools: nextState.adminSchools.map((s) =>
+          s.npsn === npsn ? { ...s, progress: computeWorkspaceProgress(nextState) } : s
+        ),
+      }
+    : nextState;
 }
 
 export default function App() {
@@ -743,7 +822,13 @@ export default function App() {
       const targetSchool = targetNpsn
         ? prev.adminSchools.find((s) => s.npsn === targetNpsn)
         : undefined;
-      const ws = targetNpsn ? prev.schoolDataMap[targetNpsn] : undefined;
+      const activeTahun = (prev.adminSettings?.tahun || '2026').trim();
+      const ws = targetNpsn
+        ? resolveWorkspaceForSchoolYear(prev.schoolDataMap, targetNpsn, activeTahun, {
+            fallbackLogo: targetSchool?.logo,
+            allowUntaggedLegacy: true,
+          })
+        : undefined;
       if (targetSchool && targetSchool.npsn !== prev.school.npsn) {
         return {
           ...prev,
@@ -847,7 +932,12 @@ export default function App() {
 
   const navigateToPage = useCallback((page: PageId, replace = false) => {
     const safePage = resolveAllowedPage(page, state.school.role);
-    setActivePage(safePage);
+    setActivePage((prev) => {
+      if (prev !== safePage) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+      return safePage;
+    });
     syncUrlToPage(safePage, replace);
   }, [state.school.role]);
 
@@ -965,6 +1055,8 @@ export default function App() {
   };
 
   const handleDeleteUploadedFile = () => {
+    const activeNpsn = state.school.npsn.trim();
+    const activeTahun = (state.adminSettings?.tahun || '2026').trim();
     updateState((prev) => ({
       ...prev,
       uploadedFile: undefined,
@@ -979,7 +1071,10 @@ export default function App() {
       rkt: [],
       arkas: [],
     }));
-    notify('File dan seluruh data Rapor Pendidikan berhasil dihapus.', 'info');
+    if (sbConnected && sbConfig.url && sbConfig.anonKey && activeNpsn) {
+      void deleteYearWorkspaceFromSupabase(activeNpsn, activeTahun, sbConfig);
+    }
+    notify(`File dan data Rapor Pendidikan tahun ${activeTahun} berhasil dihapus.`, 'info');
   };
 
   // Analisis inline akar masalah update
@@ -1471,27 +1566,6 @@ export default function App() {
     }));
   };
 
-  const handleSyncAllRkt = () => {
-    let changedCount = 0;
-    let costedCount = 0;
-    updateState((prev) => ({
-      ...prev,
-      rkt: prev.rkt.map((r) => {
-        if (r.biaya === 'Ya') costedCount += 1;
-        const res = syncRktItemWithReferences(r, mergedKamusArkas, mergedKamusBarang);
-        if (res.changed) changedCount += 1;
-        return res.next;
-      }),
-    }));
-    if (changedCount > 0) {
-      notify(`${changedCount} kegiatan RKT berhasil disinkronkan dengan referensi ARKAS & Rekening.`, 'success');
-    } else if (costedCount > 0) {
-      notify('Seluruh kegiatan RKT berbiaya sudah sinkron dengan referensi.', 'info');
-    } else {
-      notify('Belum ada kegiatan RKT berbiaya untuk disinkronkan.', 'info');
-    }
-  };
-
   const handleDeleteRkt = (id: number) => {
     updateState((prev) => ({
       ...prev,
@@ -1507,6 +1581,70 @@ export default function App() {
   const mergedKamusBarang = useMemo(() => {
     return customKamusBarang.length > 0 ? customKamusBarang : KAMUS_KODE_BARANG;
   }, [customKamusBarang]);
+
+  // Sinkronisasi otomatis kegiatan RKT & ARKAS dengan referensi Kode ARKAS, Rekening, dan Kode Barang
+  // (tanpa tombol manual; di-debounce agar tidak mengganggu pengguna saat sedang mengetik)
+  const lastRefVersionRef = useRef<{ arkas: KamusArkasItem[]; barang: KamusBarangItem[] } | null>(null);
+  useEffect(() => {
+    if (!state.rkt.length && !state.arkas.length) {
+      lastRefVersionRef.current = { arkas: mergedKamusArkas, barang: mergedKamusBarang };
+      return;
+    }
+
+    const refChanged =
+      lastRefVersionRef.current?.arkas !== mergedKamusArkas ||
+      lastRefVersionRef.current?.barang !== mergedKamusBarang;
+
+    const timer = window.setTimeout(() => {
+      lastRefVersionRef.current = { arkas: mergedKamusArkas, barang: mergedKamusBarang };
+
+      let rktChanged = false;
+      const nextRkt = state.rkt.map((r) => {
+        if (r.biaya !== 'Ya') return r;
+        const missingFields =
+          !r.kodeArkas?.trim() ||
+          !r.kegiatanArkas?.trim() ||
+          !r.kodeBarang?.trim() ||
+          !r.rekeningBelanja?.trim() ||
+          !r.standarKode ||
+          !r.namaSnp?.trim();
+        if (!refChanged && !missingFields) return r;
+        const res = syncRktItemWithReferences(r, mergedKamusArkas, mergedKamusBarang);
+        if (res.changed) {
+          rktChanged = true;
+          return res.next;
+        }
+        return r;
+      });
+
+      let arkasChanged = false;
+      const nextArkas = state.arkas.map((a) => {
+        const missingFields =
+          !a.kodeArkas?.trim() ||
+          !a.kegiatanArkas?.trim() ||
+          !a.kodeBarang?.trim() ||
+          !a.rekeningBelanja?.trim() ||
+          !a.standarKode;
+        if (!refChanged && !missingFields) return a;
+        const res = syncArkasItemWithReferences(a, mergedKamusArkas, mergedKamusBarang);
+        if (res.changed) {
+          arkasChanged = true;
+          return res.next;
+        }
+        return a;
+      });
+
+      if (rktChanged || arkasChanged) {
+        updateState((prev) => ({
+          ...prev,
+          rkt: rktChanged ? nextRkt : prev.rkt,
+          arkas: arkasChanged ? nextArkas : prev.arkas,
+        }));
+      }
+    }, 600);
+
+    return () => window.clearTimeout(timer);
+  }, [state.rkt, state.arkas, mergedKamusArkas, mergedKamusBarang, updateState]);
 
   const syncExistingArkasWithBarang = useCallback(
     (uploadedBarang: KamusBarangItem[], arkasKamus: KamusArkasItem[]): number => {
@@ -1972,42 +2110,6 @@ export default function App() {
     notify('Item anggaran ARKAS dihapus.', 'info');
   };
 
-  const handleSyncAllArkas = () => {
-    let changedCount = 0;
-    updateState((prev) => ({
-      ...prev,
-      arkas: prev.arkas.map((a) => {
-        const res = syncArkasItemWithReferences(a, mergedKamusArkas, mergedKamusBarang);
-        if (res.changed) changedCount += 1;
-        return res.next;
-      }),
-    }));
-    if (changedCount > 0) {
-      notify(`${changedCount} baris anggaran ARKAS berhasil disinkronkan.`, 'success');
-    } else {
-      notify('Seluruh baris anggaran ARKAS sudah sinkron dengan referensi.', 'info');
-    }
-  };
-
-  const handleSyncSingleArkas = (id: number) => {
-    let changed = false;
-    updateState((prev) => ({
-      ...prev,
-      arkas: prev.arkas.map((a) => {
-        if (a.id !== id) return a;
-        const res = syncArkasItemWithReferences(a, mergedKamusArkas, mergedKamusBarang);
-        changed = res.changed;
-        return res.next;
-      }),
-    }));
-    notify(
-      changed
-        ? 'Baris ARKAS berhasil disesuaikan dengan referensi kode & rekening.'
-        : 'Baris ARKAS sudah sesuai dengan referensi aktif.',
-      changed ? 'success' : 'info'
-    );
-  };
-
   const handleSelectKamusArkas = (item: KamusArkasItem) => {
     if (!arkasPickerTarget) return;
     if (arkasPickerTarget.type === 'rkt') {
@@ -2192,9 +2294,13 @@ export default function App() {
     }
 
     setState((prev) => {
-      const savedMap = {
-        ...prev.schoolDataMap,
-        [prev.school.npsn]: {
+      const activeTahun = (prev.adminSettings?.tahun || '2026').trim();
+      const prevNpsn = (prev.school.npsn || '').trim();
+      const savedMap: Record<string, SchoolWorkspace> = { ...prev.schoolDataMap };
+      if (prevNpsn) {
+        const prevKey = getWorkspaceKey(prevNpsn, activeTahun);
+        const outgoingWs: SchoolWorkspace = {
+          tahun: activeTahun,
           indicators: prev.indicators,
           laporanRapor: prev.laporanRapor,
           laporanRaporMeta: prev.laporanRaporMeta,
@@ -2209,23 +2315,16 @@ export default function App() {
           bospConfig: prev.bospConfig || DEFAULT_BOSP_CONFIG,
           logo: prev.school.logo,
           updatedAt: new Date().toISOString(),
-        },
-      };
-      const ws = savedMap[npsn] || {
-        indicators: [],
-        laporanRapor: undefined,
-        laporanRaporMeta: undefined,
-        uploadedFile: undefined,
-        benahi: [],
-        benahiSaved: false,
-        benahiSavedAt: undefined,
-        rkjm: [],
-        rkjp: [],
-        rkt: [],
-        arkas: [],
-        bospConfig: DEFAULT_BOSP_CONFIG,
-        logo: target.logo,
-      };
+        };
+        if (workspaceHasData(outgoingWs) || savedMap[prevKey]) {
+          savedMap[prevKey] = outgoingWs;
+        }
+      }
+      const ws = resolveWorkspaceForSchoolYear(savedMap, npsn, activeTahun, {
+        fallbackLogo: target.logo,
+        fallbackBospConfig: DEFAULT_BOSP_CONFIG,
+        allowUntaggedLegacy: false,
+      });
       return {
         ...prev,
         school: {
@@ -2258,16 +2357,46 @@ export default function App() {
   };
 
   const handleSaveAdminSettings = (next: AdminSettings) => {
-    const nextState = { ...state, adminSettings: next };
+    const nextState =
+      next.tahun !== state.adminSettings.tahun
+        ? {
+            ...switchStateToYear(state, next.tahun),
+            adminSettings: next,
+          }
+        : { ...state, adminSettings: next };
     void handleSaveMenuToDatabase('Pengaturan Sistem', nextState);
   };
 
   const handleChangeTahun = (nextTahun: string) => {
-    setState((prev) => ({
-      ...prev,
-      adminSettings: { ...prev.adminSettings, tahun: nextTahun },
-    }));
-    notify(`Tahun anggaran aktif diubah ke ${nextTahun}.`);
+    const cleanNext = (nextTahun || '2026').trim();
+    const cleanPrev = (state.adminSettings?.tahun || '2026').trim();
+    if (cleanNext === cleanPrev) return;
+
+    // Pastikan data tahun sebelumnya langsung tersimpan di database bila terhubung
+    if (sbConnected && sbConfig.url && sbConfig.anonKey && workspaceHasData(state)) {
+      const snapshotBeforeSwitch = withUpdatedProgress(state);
+      void pushStateToSupabase(snapshotBeforeSwitch, sbConfig, { action: 'YEAR_SWITCH_SAVE' });
+    }
+
+    const nextState = switchStateToYear(state, cleanNext);
+    setState(nextState);
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(nextState));
+    } catch {
+      // Ignore quota errors
+    }
+
+    if (workspaceHasData(nextState)) {
+      notify(
+        `Beralih ke tahun anggaran ${cleanNext}. Data tersimpan berhasil dimuat kembali.`,
+        'success'
+      );
+    } else {
+      notify(
+        `Beralih ke tahun anggaran ${cleanNext}. Belum ada file Excel yang diunggah untuk tahun ini.`,
+        'info'
+      );
+    }
   };
 
   // Manajemen akun pengguna multi-sekolah (sinkron latar belakang bila backend aktif)
@@ -2398,7 +2527,7 @@ export default function App() {
       />
 
       <div
-        className={`flex-1 flex flex-col min-w-0 print-container transition-all duration-200 ${
+        className={`flex-1 flex flex-col min-w-0 print-container transition-[margin-left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-64'
         }`}
       >
@@ -2414,7 +2543,7 @@ export default function App() {
 
         <main
           key={activePage}
-          className="flex-1 min-w-0 px-3 pt-4 pb-6 sm:px-4 sm:pt-5 sm:pb-8 w-full max-w-none print-container animate-fade-in"
+          className="flex-1 min-w-0 px-3 pt-4 pb-6 sm:px-4 sm:pt-5 sm:pb-8 w-full max-w-none print-container page-transition"
         >
           {activePage === 'dashboard' && (
             <DashboardView
@@ -2448,6 +2577,8 @@ export default function App() {
           {activePage === 'analisis' && (
             <AnalisisView
               indicators={state.indicators}
+              school={state.school}
+              tahun={state.adminSettings.tahun || '2026'}
               onUpdateIndicatorAkar={handleUpdateIndicatorAkar}
               onOpenKamus={() => setKamusIndOpen(true)}
               onNavigate={handleNavigate}
@@ -2518,7 +2649,6 @@ export default function App() {
                 setBarangPickerTarget({ type: 'rkt', id });
                 setKamusBarangOpen(true);
               }}
-              onSyncAll={handleSyncAllRkt}
               onSendToArkas={handleSendRktToArkas}
             />
           )}
@@ -2549,8 +2679,6 @@ export default function App() {
                 setBarangPickerTarget({ type: 'arkas', id });
                 setKamusBarangOpen(true);
               }}
-              onSyncAll={handleSyncAllArkas}
-              onSyncRow={handleSyncSingleArkas}
             />
           )}
 

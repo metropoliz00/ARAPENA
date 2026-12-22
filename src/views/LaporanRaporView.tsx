@@ -27,6 +27,7 @@ import { parseIndicatorCode, sortRowsHierarchically } from '../utils/hierarchyUt
 import { FormattedCellText } from '../components/FormattedCellText';
 import { StatusText } from '../components/StatusText';
 import { SaveDatabaseButton } from '../components/SaveDatabaseButton';
+import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
 
 interface LaporanRaporViewProps {
   state: AppState;
@@ -338,7 +339,15 @@ export function LaporanRaporView({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() =>
+                printWithDocumentName(
+                  buildPbdDocumentFilename(
+                    school.npsn,
+                    school.name,
+                    adminSettings.tahun || '2026'
+                  )
+                )
+              }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white text-slate-900 hover:bg-slate-100 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />

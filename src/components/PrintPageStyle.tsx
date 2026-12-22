@@ -22,15 +22,15 @@ export function PrintPageStyle({ schoolName }: PrintPageStyleProps) {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 14mm 12mm 18mm 12mm;
+    margin: 25mm;
     @bottom-left {
       content: "${footerLeft}";
       font-family: "Plus Jakarta Sans", system-ui, sans-serif;
       font-size: 7.5pt;
       color: #475569;
       border-top: 0.6pt solid #cbd5e1;
-      padding-top: 2.5mm;
-      margin-bottom: 4mm;
+      padding-top: 2mm;
+      margin-bottom: 8mm;
       vertical-align: top;
       text-align: left;
     }
@@ -40,25 +40,36 @@ export function PrintPageStyle({ schoolName }: PrintPageStyleProps) {
       font-size: 7.5pt;
       color: #475569;
       border-top: 0.6pt solid #cbd5e1;
-      padding-top: 2.5mm;
-      margin-bottom: 4mm;
+      padding-top: 2mm;
+      margin-bottom: 8mm;
       vertical-align: top;
       text-align: right;
       white-space: nowrap;
     }
   }
 
+  @page cover-page {
+    size: A4 portrait;
+    margin: 25mm;
+    @bottom-left {
+      content: none;
+    }
+    @bottom-right {
+      content: none;
+    }
+  }
+
   @page portrait-page {
     size: A4 portrait;
-    margin: 14mm 12mm 18mm 12mm;
+    margin: 25mm;
     @bottom-left {
       content: "${footerLeft}";
       font-family: "Plus Jakarta Sans", system-ui, sans-serif;
       font-size: 7.5pt;
       color: #475569;
       border-top: 0.6pt solid #cbd5e1;
-      padding-top: 2.5mm;
-      margin-bottom: 4mm;
+      padding-top: 2mm;
+      margin-bottom: 8mm;
       vertical-align: top;
       text-align: left;
     }
@@ -68,8 +79,8 @@ export function PrintPageStyle({ schoolName }: PrintPageStyleProps) {
       font-size: 7.5pt;
       color: #475569;
       border-top: 0.6pt solid #cbd5e1;
-      padding-top: 2.5mm;
-      margin-bottom: 4mm;
+      padding-top: 2mm;
+      margin-bottom: 8mm;
       vertical-align: top;
       text-align: right;
       white-space: nowrap;
@@ -78,26 +89,26 @@ export function PrintPageStyle({ schoolName }: PrintPageStyleProps) {
 
   @page landscape-page {
     size: A4 landscape;
-    margin: 12mm 12mm 18mm 12mm;
+    margin: 25mm 10mm 10mm 10mm;
     @bottom-left {
       content: "${footerLeft}";
       font-family: "Plus Jakarta Sans", system-ui, sans-serif;
-      font-size: 7.5pt;
+      font-size: 7pt;
       color: #475569;
       border-top: 0.6pt solid #cbd5e1;
-      padding-top: 2.5mm;
-      margin-bottom: 4mm;
+      padding-top: 1.5mm;
+      margin-bottom: 2mm;
       vertical-align: top;
       text-align: left;
     }
     @bottom-right {
       content: "Halaman " counter(page) " dari " counter(pages);
       font-family: "JetBrains Mono", "Plus Jakarta Sans", ui-monospace, monospace;
-      font-size: 7.5pt;
+      font-size: 7pt;
       color: #475569;
       border-top: 0.6pt solid #cbd5e1;
-      padding-top: 2.5mm;
-      margin-bottom: 4mm;
+      padding-top: 1.5mm;
+      margin-bottom: 2mm;
       vertical-align: top;
       text-align: right;
       white-space: nowrap;

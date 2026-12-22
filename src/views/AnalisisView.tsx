@@ -15,15 +15,18 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { IndicatorItem, PageId, StatusFilter } from '../types/arapena';
+import type { IndicatorItem, PageId, SchoolProfile, StatusFilter } from '../types/arapena';
 import { findKamusIndikator } from '../utils/excelUtils';
 import { parseIndicatorCode } from '../utils/hierarchyUtils';
 import { EditableFormattedCell, FormattedCellText } from '../components/FormattedCellText';
 import { StatusText } from '../components/StatusText';
 import { SaveDatabaseButton } from '../components/SaveDatabaseButton';
+import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
 
 interface AnalisisViewProps {
   indicators: IndicatorItem[];
+  school?: SchoolProfile;
+  tahun?: string;
   savingDb?: boolean;
   onUpdateIndicatorAkar: (kode: string, nama: string, akar: string) => void;
   onOpenKamus: () => void;
@@ -33,6 +36,8 @@ interface AnalisisViewProps {
 
 export function AnalisisView({
   indicators,
+  school,
+  tahun = '2026',
   savingDb = false,
   onUpdateIndicatorAkar,
   onOpenKamus,
@@ -113,7 +118,11 @@ export function AnalisisView({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() =>
+              printWithDocumentName(
+                buildPbdDocumentFilename(school?.npsn, school?.name, tahun)
+              )
+            }
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />

@@ -33,22 +33,29 @@
 
   button,
   a {
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    touch-action: manipulation;
+    transition:
+      color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   button:active,
   a[role="button"]:active {
-    transform: scale(0.985);
+    transform: scale(0.98);
   }
 
   input,
   select,
   textarea {
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
   }
 
   tbody tr {
-    transition: background-color 0.15s ease;
+    transition: background-color 120ms ease;
   }
 
   button,
@@ -92,42 +99,62 @@
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modalBackdropEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
 @keyframes fadeInScale {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(6px);
+    transform: translate3d(0, 4px, 0) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes floatSlow {
   0%, 100% {
-    transform: translateY(0px) rotate(0deg);
+    transform: translate3d(0, 0, 0) rotate(0deg);
   }
   50% {
-    transform: translateY(-12px) rotate(1.5deg);
+    transform: translate3d(0, -10px, 0) rotate(1deg);
   }
 }
 
 @keyframes pulseGlow {
   0%, 100% {
-    opacity: 0.35;
+    opacity: 0.32;
     transform: scale(1);
   }
   50% {
-    opacity: 0.6;
-    transform: scale(1.08);
+    opacity: 0.52;
+    transform: scale(1.05);
   }
 }
 
@@ -140,49 +167,77 @@
   }
 }
 
+.page-transition {
+  animation: pageEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+.modal-backdrop-enter {
+  animation: modalBackdropEnter 160ms ease-out both;
+}
+
+.modal-panel-enter {
+  animation: fadeInScale 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
 .animate-fade-in {
-  animation: fadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: fadeInUp 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-scale-in {
-  animation: fadeInScale 0.4s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: fadeInScale 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-float-slow {
-  animation: floatSlow 8s ease-in-out infinite;
+  animation: floatSlow 9s ease-in-out infinite;
 }
 
 .animate-pulse-glow {
-  animation: pulseGlow 6s ease-in-out infinite;
+  animation: pulseGlow 7s ease-in-out infinite;
 }
 
 .delay-1 {
-  animation-delay: 60ms;
+  animation-delay: 40ms;
 }
 
 .delay-2 {
-  animation-delay: 120ms;
+  animation-delay: 80ms;
 }
 
 .delay-3 {
-  animation-delay: 180ms;
+  animation-delay: 120ms;
 }
 
 .delay-4 {
-  animation-delay: 240ms;
+  animation-delay: 160ms;
 }
 
 .delay-5 {
-  animation-delay: 300ms;
+  animation-delay: 200ms;
 }
 
 .card-interactive {
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.28s ease;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
 }
 
 .card-interactive:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.08), 0 4px 8px -4px rgba(15, 23, 42, 0.04);
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.08), 0 3px 6px -4px rgba(15, 23, 42, 0.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {
@@ -219,6 +274,12 @@
     break-inside: avoid;
   }
 
+  .print-cover-page {
+    page: cover-page;
+    page-break-after: always;
+    break-after: page;
+  }
+
   .print-portrait-first {
     page: portrait-page;
   }
@@ -242,32 +303,62 @@
   .print-table-wrap {
     max-height: none !important;
     overflow: visible !important;
+    border: none !important;
+    border-radius: 0 !important;
   }
 
   .print-table-wrap table {
     min-width: 0 !important;
     width: 100% !important;
+    border: 0.75pt solid #94a3b8 !important;
+    border-collapse: collapse !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  table {
+    border-collapse: collapse !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
 
   thead {
-    display: table-header-group;
+    display: table-header-group !important;
+    position: static !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  thead th {
+    position: static !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    border-bottom: 0.75pt solid #94a3b8 !important;
+  }
+
+  tbody {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
 
   tfoot {
-    display: table-footer-group;
+    display: table-row-group !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   tr {
-    page-break-inside: avoid;
-    break-inside: avoid;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
+  .print-table-caption,
   h1,
   h2,
   h3,
   h4 {
-    page-break-after: avoid;
-    break-after: avoid;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
   }
 
   .print-plain {

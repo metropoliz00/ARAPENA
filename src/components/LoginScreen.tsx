@@ -384,7 +384,7 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
 
       {registeredInfo && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-slate-900/50 flex items-center justify-center p-4 modal-backdrop-enter"
           role="dialog"
           aria-modal="true"
           aria-labelledby="register-success-title"

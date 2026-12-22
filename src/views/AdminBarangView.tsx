@@ -597,7 +597,7 @@ export function AdminBarangView({
       {/* Add / Edit Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print"
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3 sm:p-4 no-print modal-backdrop-enter"
           role="dialog"
           aria-modal="true"
         >

@@ -38,7 +38,7 @@ export function Header({
     : [...TAHUN_OPTIONS, tahun].sort();
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 no-print">
+    <header className="sticky top-0 z-30 bg-white/98 border-b border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 no-print">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           type="button"

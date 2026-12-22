@@ -6,7 +6,6 @@ import {
   Link2,
   Plus,
   Printer,
-  RefreshCw,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -24,6 +23,7 @@ import { parseIndicatorCode, sortRowsHierarchically } from '../utils/hierarchyUt
 import { enrichRktItemWithIndicators } from '../utils/rktGenerator';
 import { BrandMark } from '../components/BrandMark';
 import { SaveDatabaseButton } from '../components/SaveDatabaseButton';
+import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
 
 interface RktViewProps {
   tahun: string;
@@ -39,7 +39,6 @@ interface RktViewProps {
   onDelete: (id: number) => void;
   onPickArkasCode: (id: number) => void;
   onPickBarangCode?: (id: number) => void;
-  onSyncAll?: () => void;
   onSendToArkas: (item: RktItem) => void;
   onSaveDb?: () => void;
 }
@@ -58,7 +57,6 @@ export function RktView({
   onDelete,
   onPickArkasCode,
   onPickBarangCode,
-  onSyncAll,
   onSendToArkas,
   onSaveDb,
 }: RktViewProps) {
@@ -172,17 +170,6 @@ export function RktView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {onSyncAll && (
-                  <button
-                    type="button"
-                    onClick={onSyncAll}
-                    title="Sinkronkan seluruh kegiatan berbiaya dengan referensi Kode ARKAS, Rekening, dan Kode Barang terbaru"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Sinkronkan Kode</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -195,7 +182,11 @@ export function RktView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() =>
+                    printWithDocumentName(
+                      buildPbdDocumentFilename(school.npsn, school.name, tahun)
+                    )
+                  }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />

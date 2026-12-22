@@ -66,6 +66,8 @@ export interface SchoolProfile {
   kepsek: string;
   nipKepsek: string;
   komite: string;
+  pengawas?: string;
+  nipPengawas?: string;
   role: UserRole;
   akreditasi: 'A' | 'B' | 'C';
   alamat?: string;
@@ -201,6 +203,7 @@ export interface LaporanRaporMeta {
 }
 
 export interface SchoolWorkspace {
+  tahun?: string;
   indicators: IndicatorItem[];
   laporanRapor?: IndicatorItem[];
   laporanRaporMeta?: LaporanRaporMeta;

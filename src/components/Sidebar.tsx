@@ -86,15 +86,16 @@ export function Sidebar({
 
   return (
     <>
-      {open && (
-        <div
-          onClick={onClose}
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 lg:hidden no-print"
-        />
-      )}
+      <div
+        onClick={onClose}
+        aria-hidden={!open}
+        className={`fixed inset-0 bg-slate-900/45 z-40 lg:hidden no-print transition-opacity duration-200 ease-out ${
+          open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      />
 
       <aside
-        className={`fixed top-0 left-0 z-50 h-dvh max-h-dvh sidebar-surface text-brand-100 transform transition-all duration-200 ease-out flex flex-col no-print ${
+        className={`fixed top-0 left-0 z-50 h-dvh max-h-dvh sidebar-surface text-brand-100 transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform flex flex-col no-print ${
           collapsed ? 'lg:w-20' : 'lg:w-64'
         } w-64 ${open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
@@ -152,7 +153,7 @@ export function Sidebar({
                       ? 'Lengkapi Profil Sekolah terlebih dahulu untuk membuka menu Upload Rapor'
                       : undefined
                 }
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-200 whitespace-nowrap cursor-pointer ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-[background-color,color,transform] duration-150 ease-out whitespace-nowrap cursor-pointer ${
                   collapsed ? 'justify-center px-2' : 'hover:translate-x-0.5'
                 } ${
                   isLocked

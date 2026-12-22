@@ -490,6 +490,8 @@ export const DEFAULT_STATE: AppState = {
     kepsek: '',
     nipKepsek: '',
     komite: '',
+    pengawas: '',
+    nipPengawas: '',
     role: 'Operator Sekolah',
     akreditasi: 'B',
   },

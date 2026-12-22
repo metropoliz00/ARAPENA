@@ -6,7 +6,6 @@ import {
   Download,
   Plus,
   Printer,
-  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -23,6 +22,7 @@ import {
   STANDAR_NASIONAL_LIST,
   SUMBER_DANA_OPTIONS,
 } from '../data/dictionaries';
+import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
 import {
   exportArkasExcel,
   formatRupiah,
@@ -48,8 +48,6 @@ interface ArkasViewProps {
   onPickCode: (id: number) => void;
   onOpenKamusBarang: () => void;
   onPickBarang: (id: number) => void;
-  onSyncAll?: () => void;
-  onSyncRow?: (id: number) => void;
   onSaveDb?: () => void;
 }
 
@@ -67,8 +65,6 @@ export function ArkasView({
   onPickCode,
   onOpenKamusBarang,
   onPickBarang,
-  onSyncAll,
-  onSyncRow,
   onSaveDb,
 }: ArkasViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -142,17 +138,6 @@ export function ArkasView({
               </p>
 
               <div className="flex flex-wrap items-center gap-2">
-                {onSyncAll && (
-                  <button
-                    type="button"
-                    onClick={onSyncAll}
-                    title="Sinkronkan seluruh baris kegiatan dengan referensi Kode ARKAS, Rekening, dan Kode Barang terbaru"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Sinkronkan Kode</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={onOpenKamus}
@@ -179,7 +164,11 @@ export function ArkasView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() =>
+                    printWithDocumentName(
+                      buildPbdDocumentFilename(school.npsn, school.name, tahun)
+                    )
+                  }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -458,16 +447,6 @@ export function ArkasView({
                             {formatRupiah(rowTotal)}
                           </div>
                           <div className="flex items-center justify-end gap-1">
-                            {onSyncRow && (
-                              <button
-                                type="button"
-                                onClick={() => onSyncRow(a.id)}
-                                title="Sinkronkan kode ARKAS, rekening & kode barang baris ini"
-                                className="p-1 rounded text-slate-500 hover:text-brand-700 hover:bg-brand-50 transition-colors cursor-pointer"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                              </button>
-                            )}
                             <button
                               type="button"
                               onClick={() => onSisipUraian(a)}
@@ -523,16 +502,6 @@ export function ArkasView({
                         <span className="font-mono font-bold text-brand-700 tabular-nums">
                           {formatRupiah(rowTotal)}
                         </span>
-                        {onSyncRow && (
-                          <button
-                            type="button"
-                            onClick={() => onSyncRow(a.id)}
-                            title="Sinkronkan kode baris ini"
-                            className="p-1.5 rounded-md text-slate-600 hover:text-brand-700 hover:bg-brand-50 cursor-pointer"
-                          >
-                            <RefreshCw className="w-4 h-4" />
-                          </button>
-                        )}
                         <button
                           type="button"
                           onClick={() => onSisipUraian(a)}
