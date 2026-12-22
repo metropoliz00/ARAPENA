@@ -8,16 +8,13 @@ import {
 import { parseIndicatorCode, sortRowsHierarchically } from '../utils/hierarchyUtils';
 import { getMissingSchoolFields } from '../utils/schoolValidation';
 import { FormattedCellText } from '../components/FormattedCellText';
-import { SaveDatabaseButton } from '../components/SaveDatabaseButton';
 
 interface UploadViewProps {
   school: SchoolProfile;
   uploadedFile?: UploadedFileInfo;
   existingBenahi: BenahiItem[];
-  savingDb?: boolean;
   onParsed: (result: ParsedRaporResult, fileInfo: UploadedFileInfo) => void;
   onDeleteFile: () => void;
-  onSaveDb: () => void;
   onNavigate: (page: PageId) => void;
   onError: (msg: string) => void;
 }
@@ -46,10 +43,8 @@ export function UploadView({
   school,
   uploadedFile,
   existingBenahi,
-  savingDb = false,
   onParsed,
   onDeleteFile,
-  onSaveDb,
   onNavigate,
   onError,
 }: UploadViewProps) {
@@ -121,11 +116,10 @@ export function UploadView({
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6">
-        <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mb-5">
           <h2 className="text-base font-bold text-slate-900">
             Unggah File Rapor Pendidikan (.xlsx / .xls / .csv)
           </h2>
-          <SaveDatabaseButton onClick={onSaveDb} saving={savingDb} />
         </div>
 
         <label

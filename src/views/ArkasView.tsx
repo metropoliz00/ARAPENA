@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -5,6 +6,8 @@ import {
   Download,
   Plus,
   Printer,
+  RefreshCw,
+  Search,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -45,6 +48,8 @@ interface ArkasViewProps {
   onPickCode: (id: number) => void;
   onOpenKamusBarang: () => void;
   onPickBarang: (id: number) => void;
+  onSyncAll?: () => void;
+  onSyncRow?: (id: number) => void;
   onSaveDb?: () => void;
 }
 
@@ -62,14 +67,33 @@ export function ArkasView({
   onPickCode,
   onOpenKamusBarang,
   onPickBarang,
+  onSyncAll,
+  onSyncRow,
   onSaveDb,
 }: ArkasViewProps) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [jenisFilter, setJenisFilter] = useState<'ALL' | JenisBelanja>('ALL');
+
   const rowTotalFn = (a: ArkasItem) => (Number(a.volume) || 0) * (Number(a.harga) || 0);
 
   const getItemStandar = (a: ArkasItem): StandarNasionalKode =>
     resolveStandarKode(a.standarKode, a.kodeArkas, `${a.kegiatan} ${a.kegiatanArkas} ${a.uraian}`);
 
+  const visibleItems = useMemo(() => {
+    const terms = searchQuery
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    return items.filter((a) => {
+      if (jenisFilter !== 'ALL' && a.jenisBelanja !== jenisFilter) return false;
+      if (!terms.length) return true;
+      const hay = `${a.kodeArkas} ${a.kegiatanArkas} ${a.kegiatan} ${a.uraian} ${a.kodeBarang} ${a.rekeningBelanja || ''} ${a.jenisBelanja} ${a.bulan}`.toLowerCase();
+      return terms.every((t) => hay.includes(t));
+    });
+  }, [items, searchQuery, jenisFilter]);
+
   const grandTotal = items.reduce((s, a) => s + rowTotalFn(a), 0);
+  const visibleTotal = visibleItems.reduce((s, a) => s + rowTotalFn(a), 0);
 
   return (
     <>
@@ -99,50 +123,98 @@ export function ArkasView({
           </div>
         </div>
 
-        {/* Tier 2: Ringkasan Anggaran & Alat Bantu */}
+        {/* Tier 2: Ringkasan Anggaran, Pencarian & Alat Bantu */}
         {items.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">
-              Total anggaran:{' '}
-              <strong className="font-mono tabular-nums text-brand-700">
-                {formatRupiah(grandTotal)}
-              </strong>{' '}
-              · {items.length} uraian
-            </p>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                Total anggaran:{' '}
+                <strong className="font-mono tabular-nums text-brand-700">
+                  {formatRupiah(grandTotal)}
+                </strong>{' '}
+                · {items.length} uraian
+                {visibleItems.length !== items.length && (
+                  <span className="text-slate-400">
+                    {' '}
+                    (tampil {visibleItems.length} · {formatRupiah(visibleTotal)})
+                  </span>
+                )}
+              </p>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onOpenKamus}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-brand-700" />
-                <span>Kamus ARKAS</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenKamusBarang}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Kode Barang</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => exportArkasExcel(items, school, tahun)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Ekspor Excel</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Cetak / PDF</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {onSyncAll && (
+                  <button
+                    type="button"
+                    onClick={onSyncAll}
+                    title="Sinkronkan seluruh baris kegiatan dengan referensi Kode ARKAS, Rekening, dan Kode Barang terbaru"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Sinkronkan Kode</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenKamus}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-brand-700" />
+                  <span>Kamus ARKAS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenKamusBarang}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Kode Barang</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportArkasExcel(items, school, tahun)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Ekspor Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Cetak / PDF</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari kegiatan, kode ARKAS, kode rekening, atau kode barang..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs outline-none focus:border-brand-600"
+                />
+              </div>
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
+                {(['ALL', 'Jasa', 'Modal', 'Pegawai'] as const).map((j) => (
+                  <button
+                    key={j}
+                    type="button"
+                    onClick={() => setJenisFilter(j)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      jenisFilter === j
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {j === 'ALL' ? 'Semua' : j}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -197,7 +269,7 @@ export function ArkasView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {items.map((a, idx) => {
+                  {visibleItems.map((a, idx) => {
                     const rowTotal = rowTotalFn(a);
                     const activeStandar = getItemStandar(a);
                     const stdInfo = getStandarInfo(activeStandar);
@@ -386,6 +458,16 @@ export function ArkasView({
                             {formatRupiah(rowTotal)}
                           </div>
                           <div className="flex items-center justify-end gap-1">
+                            {onSyncRow && (
+                              <button
+                                type="button"
+                                onClick={() => onSyncRow(a.id)}
+                                title="Sinkronkan kode ARKAS, rekening & kode barang baris ini"
+                                className="p-1 rounded text-slate-500 hover:text-brand-700 hover:bg-brand-50 transition-colors cursor-pointer"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onSisipUraian(a)}
@@ -423,7 +505,7 @@ export function ArkasView({
 
             {/* Tampilan Kartu Layar Kecil: nol scroll horizontal di ponsel */}
             <div className="lg:hidden space-y-3">
-              {items.map((a, idx) => {
+              {visibleItems.map((a, idx) => {
                 const rowTotal = rowTotalFn(a);
                 const activeStandar = getItemStandar(a);
                 const akunArkas = getArkasAkunBelanja(a);
@@ -441,6 +523,16 @@ export function ArkasView({
                         <span className="font-mono font-bold text-brand-700 tabular-nums">
                           {formatRupiah(rowTotal)}
                         </span>
+                        {onSyncRow && (
+                          <button
+                            type="button"
+                            onClick={() => onSyncRow(a.id)}
+                            title="Sinkronkan kode baris ini"
+                            className="p-1.5 rounded-md text-slate-600 hover:text-brand-700 hover:bg-brand-50 cursor-pointer"
+                          >
+                            <RefreshCw className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onSisipUraian(a)}

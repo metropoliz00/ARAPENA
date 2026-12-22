@@ -68,6 +68,10 @@ import {
   expandBenahiToRktRows,
 } from './utils/rktGenerator';
 import { buildStructuredBenahiPlan } from './utils/pbdRecommendations';
+import {
+  syncArkasItemWithReferences,
+  syncRktItemWithReferences,
+} from './utils/referenceMatcher';
 import { updateWebFavicon } from './utils/favicon';
 import {
   getDefaultPageForRole,
@@ -88,6 +92,7 @@ import {
   KamusArkasModal,
   KamusBarangModal,
   KamusIndikatorModal,
+  type PickerContext,
 } from './components/Modals';
 import { DashboardView } from './views/DashboardView';
 import { SekolahView } from './views/SekolahView';
@@ -391,7 +396,11 @@ export default function App() {
     | { type: 'arkas'; id: number }
     | null
   >(null);
-  const [barangPickerTarget, setBarangPickerTarget] = useState<number | null>(null);
+  const [barangPickerTarget, setBarangPickerTarget] = useState<
+    | { type: 'rkt'; id: number }
+    | { type: 'arkas'; id: number }
+    | null
+  >(null);
   const [addBenahiOpen, setAddBenahiOpen] = useState(false);
   const [addSchoolOpen, setAddSchoolOpen] = useState(false);
 
@@ -1407,8 +1416,80 @@ export default function App() {
   const handleUpdateRkt = (id: number, patch: Partial<RktItem>) => {
     updateState((prev) => ({
       ...prev,
-      rkt: prev.rkt.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+      rkt: prev.rkt.map((r) => {
+        if (r.id !== id) return r;
+        const next: RktItem = { ...r, ...patch };
+        if (patch.kodeArkas !== undefined && next.biaya === 'Ya') {
+          const refArkas = findKamusArkas(patch.kodeArkas, mergedKamusArkas);
+          const p = patch.kodeArkas.trim().slice(0, 2);
+          if (['01', '02', '03', '04', '05', '06', '07', '08'].includes(p)) {
+            const std = getStandarInfo(p as StandarNasionalKode);
+            if (patch.standarKode === undefined) next.standarKode = std.kode;
+            if (patch.namaSnp === undefined) next.namaSnp = std.singkat;
+          }
+          if (refArkas && patch.kegiatanArkas === undefined) {
+            next.kegiatanArkas = refArkas.uraian
+              ? `Kegiatan ARKAS\n${refArkas.uraian}`
+              : refArkas.komponen;
+          }
+          if (patch.kodeBarang === undefined) {
+            const matchedBarang = findKamusBarangByArkas(
+              patch.kodeArkas,
+              mergedKamusBarang,
+              `${next.penjelasan || ''} ${next.kegiatan}`
+            );
+            if (matchedBarang) {
+              next.kodeBarang = matchedBarang.kodeBarang;
+              if (patch.rekeningBelanja === undefined) {
+                next.rekeningBelanja = matchedBarang.rekeningBelanja || matchedBarang.namaBarang;
+              }
+            }
+          }
+        }
+        if (patch.kodeBarang !== undefined) {
+          const matched = findKamusBarangByKode(patch.kodeBarang, mergedKamusBarang);
+          if (matched) {
+            if (patch.rekeningBelanja === undefined && (matched.rekeningBelanja || matched.namaBarang)) {
+              next.rekeningBelanja = matched.rekeningBelanja || matched.namaBarang;
+            }
+            if (patch.kodeArkas === undefined && matched.kodeArkas) {
+              next.kodeArkas = matched.kodeArkas;
+              const std = getStandarInfo(resolveStandarKode(undefined, matched.kodeArkas));
+              if (patch.standarKode === undefined) next.standarKode = std.kode;
+              if (patch.namaSnp === undefined) next.namaSnp = std.singkat;
+              const refArkas = findKamusArkas(matched.kodeArkas, mergedKamusArkas);
+              if (refArkas && patch.kegiatanArkas === undefined) {
+                next.kegiatanArkas = refArkas.uraian
+                  ? `Kegiatan ARKAS\n${refArkas.uraian}`
+                  : refArkas.komponen;
+              }
+            }
+          }
+        }
+        return next;
+      }),
     }));
+  };
+
+  const handleSyncAllRkt = () => {
+    let changedCount = 0;
+    let costedCount = 0;
+    updateState((prev) => ({
+      ...prev,
+      rkt: prev.rkt.map((r) => {
+        if (r.biaya === 'Ya') costedCount += 1;
+        const res = syncRktItemWithReferences(r, mergedKamusArkas, mergedKamusBarang);
+        if (res.changed) changedCount += 1;
+        return res.next;
+      }),
+    }));
+    if (changedCount > 0) {
+      notify(`${changedCount} kegiatan RKT berhasil disinkronkan dengan referensi ARKAS & Rekening.`, 'success');
+    } else if (costedCount > 0) {
+      notify('Seluruh kegiatan RKT berbiaya sudah sinkron dengan referensi.', 'info');
+    } else {
+      notify('Belum ada kegiatan RKT berbiaya untuk disinkronkan.', 'info');
+    }
   };
 
   const handleDeleteRkt = (id: number) => {
@@ -1696,12 +1777,12 @@ export default function App() {
       mergedKamusBarang,
       item.standarKode
     );
-    const kodeArkas = (item.kodeArkas && item.kodeArkas !== '05.02.05') ? item.kodeArkas : mapping.kodeArkas;
+    const kodeArkas = item.kodeArkas?.trim() || mapping.kodeArkas;
     const ref = findKamusArkas(kodeArkas, mergedKamusArkas);
     const refBarang =
       (item.kodeBarang ? findKamusBarangByKode(item.kodeBarang, mergedKamusBarang) : null) ||
-      findKamusBarangByKode(mapping.kodeBarang, mergedKamusBarang) ||
-      findKamusBarangByArkas(kodeArkas, mergedKamusBarang, text);
+      findKamusBarangByArkas(kodeArkas, mergedKamusBarang, text) ||
+      findKamusBarangByKode(mapping.kodeBarang, mergedKamusBarang);
     const standarKode = resolveStandarKode(item.standarKode, kodeArkas, text);
     const newArkas: ArkasItem = {
       id: Date.now(),
@@ -1823,10 +1904,12 @@ export default function App() {
           }
         }
 
-        // Jika uraian atau kegiatan diedit, otomatis membaca dan menyesuaikan rekening & barang jika belum dikunci
+        // Jika uraian atau kegiatan diedit, auto-isi hanya bila kodeArkas / kodeBarang masih kosong
+        // agar pilihan manual pengguna tidak tertimpa secara diam-diam.
         if (
           (patch.uraian !== undefined || patch.kegiatan !== undefined) &&
-          patch.kodeBarang === undefined
+          patch.kodeBarang === undefined &&
+          (!next.kodeArkas?.trim() || !next.kodeBarang?.trim())
         ) {
           const text = `${next.uraian} ${next.kegiatan}`;
           const mapping = inferArkasMappingFromText(
@@ -1835,14 +1918,14 @@ export default function App() {
             mergedKamusBarang,
             next.standarKode
           );
-          if (patch.kodeArkas === undefined && mapping.kodeArkas) {
+          if (!next.kodeArkas?.trim() && patch.kodeArkas === undefined && mapping.kodeArkas) {
             next.kodeArkas = mapping.kodeArkas;
             next.standarKode = mapping.standarKode;
             next.kegiatanArkas = mapping.kegiatanArkas;
           }
-          if (mapping.kodeBarang) {
+          if (!next.kodeBarang?.trim() && mapping.kodeBarang) {
             next.kodeBarang = mapping.kodeBarang;
-            if (patch.rekeningBelanja === undefined) {
+            if (patch.rekeningBelanja === undefined && !next.rekeningBelanja?.trim()) {
               next.rekeningBelanja = mapping.rekeningBelanja;
             }
             if (patch.jenisBelanja === undefined) {
@@ -1889,19 +1972,72 @@ export default function App() {
     notify('Item anggaran ARKAS dihapus.', 'info');
   };
 
+  const handleSyncAllArkas = () => {
+    let changedCount = 0;
+    updateState((prev) => ({
+      ...prev,
+      arkas: prev.arkas.map((a) => {
+        const res = syncArkasItemWithReferences(a, mergedKamusArkas, mergedKamusBarang);
+        if (res.changed) changedCount += 1;
+        return res.next;
+      }),
+    }));
+    if (changedCount > 0) {
+      notify(`${changedCount} baris anggaran ARKAS berhasil disinkronkan.`, 'success');
+    } else {
+      notify('Seluruh baris anggaran ARKAS sudah sinkron dengan referensi.', 'info');
+    }
+  };
+
+  const handleSyncSingleArkas = (id: number) => {
+    let changed = false;
+    updateState((prev) => ({
+      ...prev,
+      arkas: prev.arkas.map((a) => {
+        if (a.id !== id) return a;
+        const res = syncArkasItemWithReferences(a, mergedKamusArkas, mergedKamusBarang);
+        changed = res.changed;
+        return res.next;
+      }),
+    }));
+    notify(
+      changed
+        ? 'Baris ARKAS berhasil disesuaikan dengan referensi kode & rekening.'
+        : 'Baris ARKAS sudah sesuai dengan referensi aktif.',
+      changed ? 'success' : 'info'
+    );
+  };
+
   const handleSelectKamusArkas = (item: KamusArkasItem) => {
     if (!arkasPickerTarget) return;
     if (arkasPickerTarget.type === 'rkt') {
+      const currentRkt = state.rkt.find((r) => r.id === arkasPickerTarget.id);
+      const matchedBarang = findKamusBarangByArkas(
+        item.kode,
+        mergedKamusBarang,
+        `${currentRkt?.penjelasan || ''} ${currentRkt?.kegiatan || ''} ${item.uraian}`
+      );
       const std = getStandarInfo(resolveStandarKode(undefined, item.kode));
-      handleUpdateRkt(arkasPickerTarget.id, {
+      const patch: Partial<RktItem> = {
         kodeArkas: item.kode,
         standarKode: std.kode,
         namaSnp: std.singkat,
         kegiatanArkas: item.uraian ? `Kegiatan ARKAS\n${item.uraian}` : 'Kegiatan ARKAS',
-      });
-      notify(`Kode ARKAS ${item.kode} dipilih untuk RKT.`);
+      };
+      const resolvedKodeBarang = item.kodeBarang || matchedBarang?.kodeBarang;
+      if (resolvedKodeBarang) patch.kodeBarang = resolvedKodeBarang;
+      if (matchedBarang?.rekeningBelanja || matchedBarang?.namaBarang) {
+        patch.rekeningBelanja = matchedBarang.rekeningBelanja || matchedBarang.namaBarang;
+      }
+      handleUpdateRkt(arkasPickerTarget.id, patch);
+      notify(`Kode ARKAS ${item.kode} diterapkan ke RKT.`);
     } else {
-      const matchedBarang = findKamusBarangByArkas(item.kode, mergedKamusBarang);
+      const currentArkas = state.arkas.find((a) => a.id === arkasPickerTarget.id);
+      const matchedBarang = findKamusBarangByArkas(
+        item.kode,
+        mergedKamusBarang,
+        `${currentArkas?.kegiatan || ''} ${currentArkas?.uraian || ''} ${item.uraian}`
+      );
       const patch: Partial<ArkasItem> = {
         standarKode: resolveStandarKode(undefined, item.kode),
         kodeArkas: item.kode,
@@ -1927,23 +2063,102 @@ export default function App() {
   };
 
   const handleSelectKamusBarang = (item: KamusBarangItem) => {
-    if (barangPickerTarget === null) return;
-    const patch: Partial<ArkasItem> = {
-      kodeBarang: item.kodeBarang,
-      rekeningBelanja: item.rekeningBelanja || item.namaBarang,
-      uraian: item.namaBarang,
-      jenisBelanja: item.jenis,
-    };
-    if (item.satuan) patch.satuan = item.satuan;
-    if (item.harga && item.harga > 0) patch.harga = item.harga;
-    if (item.kodeArkas) {
-      patch.kodeArkas = item.kodeArkas;
-      patch.standarKode = resolveStandarKode(undefined, item.kodeArkas);
+    if (!barangPickerTarget) return;
+    if (barangPickerTarget.type === 'rkt') {
+      const patch: Partial<RktItem> = {
+        kodeBarang: item.kodeBarang,
+        rekeningBelanja: item.rekeningBelanja || item.namaBarang,
+      };
+      if (item.kodeArkas) {
+        const std = getStandarInfo(resolveStandarKode(undefined, item.kodeArkas));
+        const refArkas = findKamusArkas(item.kodeArkas, mergedKamusArkas);
+        patch.kodeArkas = item.kodeArkas;
+        patch.standarKode = std.kode;
+        patch.namaSnp = std.singkat;
+        if (refArkas) {
+          patch.kegiatanArkas = refArkas.uraian
+            ? `Kegiatan ARKAS\n${refArkas.uraian}`
+            : refArkas.komponen;
+        }
+      }
+      handleUpdateRkt(barangPickerTarget.id, patch);
+      notify(`Kode Rekening/Barang ${item.kodeBarang} diterapkan ke RKT.`);
+    } else {
+      const patch: Partial<ArkasItem> = {
+        kodeBarang: item.kodeBarang,
+        rekeningBelanja: item.rekeningBelanja || item.namaBarang,
+        uraian: item.namaBarang,
+        jenisBelanja: item.jenis,
+      };
+      if (item.satuan) patch.satuan = item.satuan;
+      if (item.harga && item.harga > 0) patch.harga = item.harga;
+      if (item.kodeArkas) {
+        patch.kodeArkas = item.kodeArkas;
+        patch.standarKode = resolveStandarKode(undefined, item.kodeArkas);
+        const refArkas = findKamusArkas(item.kodeArkas, mergedKamusArkas);
+        if (refArkas) {
+          patch.kegiatanArkas = refArkas.komponen;
+        }
+      }
+      handleUpdateArkas(barangPickerTarget.id, patch);
+      notify(`Kode Rekening/Barang ${item.kodeBarang} diterapkan.`);
     }
-    handleUpdateArkas(barangPickerTarget, patch);
-    notify(`Kode Rekening/Barang ${item.kodeBarang} diterapkan.`);
     setBarangPickerTarget(null);
   };
+
+  const arkasPickerContext: PickerContext | null = (() => {
+    if (!arkasPickerTarget) return null;
+    if (arkasPickerTarget.type === 'rkt') {
+      const row = state.rkt.find((r) => r.id === arkasPickerTarget.id);
+      if (!row) return null;
+      return {
+        label: 'Kegiatan RKT',
+        kegiatan: row.kegiatan,
+        uraian: row.penjelasan,
+        kodeArkas: row.kodeArkas,
+        standarKode: row.standarKode,
+        kodeBarang: row.kodeBarang,
+      };
+    }
+    const row = state.arkas.find((a) => a.id === arkasPickerTarget.id);
+    if (!row) return null;
+    return {
+      label: 'Baris ARKAS',
+      kegiatan: row.kegiatan,
+      uraian: row.uraian,
+      kodeArkas: row.kodeArkas,
+      standarKode: row.standarKode,
+      kodeBarang: row.kodeBarang,
+      jenisBelanja: row.jenisBelanja,
+    };
+  })();
+
+  const barangPickerContext: PickerContext | null = (() => {
+    if (!barangPickerTarget) return null;
+    if (barangPickerTarget.type === 'rkt') {
+      const row = state.rkt.find((r) => r.id === barangPickerTarget.id);
+      if (!row) return null;
+      return {
+        label: 'Kegiatan RKT',
+        kegiatan: row.kegiatan,
+        uraian: row.penjelasan,
+        kodeArkas: row.kodeArkas,
+        standarKode: row.standarKode,
+        kodeBarang: row.kodeBarang,
+      };
+    }
+    const row = state.arkas.find((a) => a.id === barangPickerTarget.id);
+    if (!row) return null;
+    return {
+      label: 'Baris ARKAS',
+      kegiatan: row.kegiatan,
+      uraian: row.uraian,
+      kodeArkas: row.kodeArkas,
+      standarKode: row.standarKode,
+      kodeBarang: row.kodeBarang,
+      jenisBelanja: row.jenisBelanja,
+    };
+  })();
 
   // Admin handlers
   const handleAddAdminSchool = (school: AdminSchool) => {
@@ -2199,7 +2414,7 @@ export default function App() {
 
         <main
           key={activePage}
-          className="flex-1 min-w-0 px-3 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-4 sm:pt-5 sm:pb-8 w-full max-w-none print-container animate-fade-in"
+          className="flex-1 min-w-0 px-3 pt-4 pb-6 sm:px-4 sm:pt-5 sm:pb-8 w-full max-w-none print-container animate-fade-in"
         >
           {activePage === 'dashboard' && (
             <DashboardView
@@ -2223,10 +2438,8 @@ export default function App() {
               school={state.school}
               uploadedFile={state.uploadedFile}
               existingBenahi={state.benahi}
-              savingDb={savingDb}
               onParsed={handleParsedRapor}
               onDeleteFile={handleDeleteUploadedFile}
-              onSaveDb={() => void handleSaveMenuToDatabase('Upload Rapor')}
               onNavigate={handleNavigate}
               onError={(msg) => notify(msg, 'error')}
             />
@@ -2235,10 +2448,8 @@ export default function App() {
           {activePage === 'analisis' && (
             <AnalisisView
               indicators={state.indicators}
-              savingDb={savingDb}
               onUpdateIndicatorAkar={handleUpdateIndicatorAkar}
               onOpenKamus={() => setKamusIndOpen(true)}
-              onSaveDb={() => void handleSaveMenuToDatabase('Hasil Analisis')}
               onNavigate={handleNavigate}
             />
           )}
@@ -2268,12 +2479,10 @@ export default function App() {
             <RkjmView
               schoolName={state.school.name}
               items={state.rkjm}
-              savingDb={savingDb}
               onNavigate={handleNavigate}
               onAdd={handleAddRkjm}
               onUpdate={handleUpdateRkjm}
               onDelete={handleDeleteRkjm}
-              onSaveDb={() => void handleSaveMenuToDatabase('RKJM')}
             />
           )}
 
@@ -2282,12 +2491,10 @@ export default function App() {
               tahun={state.adminSettings.tahun || '2026'}
               school={state.school}
               items={state.rkjp}
-              savingDb={savingDb}
               onNavigate={handleNavigate}
               onAdd={handleAddRkjp}
               onUpdate={handleUpdateRkjp}
               onDelete={handleDeleteRkjp}
-              onSaveDb={() => void handleSaveMenuToDatabase('RKJP')}
             />
           )}
 
@@ -2299,7 +2506,6 @@ export default function App() {
               indicators={state.indicators}
               laporanRapor={state.laporanRapor}
               kamusArkas={mergedKamusArkas}
-              savingDb={savingDb}
               onNavigate={handleNavigate}
               onAdd={handleAddRkt}
               onUpdate={handleUpdateRkt}
@@ -2308,8 +2514,12 @@ export default function App() {
                 setArkasPickerTarget({ type: 'rkt', id });
                 setKamusArkasOpen(true);
               }}
+              onPickBarangCode={(id) => {
+                setBarangPickerTarget({ type: 'rkt', id });
+                setKamusBarangOpen(true);
+              }}
+              onSyncAll={handleSyncAllRkt}
               onSendToArkas={handleSendRktToArkas}
-              onSaveDb={() => void handleSaveMenuToDatabase('RKT')}
             />
           )}
 
@@ -2318,7 +2528,6 @@ export default function App() {
               tahun={state.adminSettings.tahun || '2026'}
               school={state.school}
               items={state.arkas}
-              savingDb={savingDb}
               onNavigate={handleNavigate}
               onAdd={handleAddArkas}
               onSisipUraian={handleSisipUraianArkas}
@@ -2337,18 +2546,17 @@ export default function App() {
                 setKamusBarangOpen(true);
               }}
               onPickBarang={(id) => {
-                setBarangPickerTarget(id);
+                setBarangPickerTarget({ type: 'arkas', id });
                 setKamusBarangOpen(true);
               }}
-              onSaveDb={() => void handleSaveMenuToDatabase('ARKAS')}
+              onSyncAll={handleSyncAllArkas}
+              onSyncRow={handleSyncSingleArkas}
             />
           )}
 
           {activePage === 'laporan-rapor' && (
             <LaporanRaporView
               state={state}
-              savingDb={savingDb}
-              onSaveDb={() => void handleSaveMenuToDatabase('Laporan Rapor')}
               onNavigate={handleNavigate}
             />
           )}
@@ -2356,8 +2564,6 @@ export default function App() {
           {activePage === 'laporan' && (
             <LaporanView
               state={state}
-              savingDb={savingDb}
-              onSaveDb={() => void handleSaveMenuToDatabase('Laporan Eksekutif')}
               onNavigate={handleNavigate}
             />
           )}
@@ -2366,8 +2572,6 @@ export default function App() {
             <DokumenView
               state={state}
               kamusArkas={mergedKamusArkas}
-              savingDb={savingDb}
-              onSaveDb={() => void handleSaveMenuToDatabase('Dokumen PBD')}
               onNavigate={handleNavigate}
             />
           )}
@@ -2375,8 +2579,6 @@ export default function App() {
           {activePage === 'cadangan' && (
             <CadanganView
               state={state}
-              savingDb={savingDb}
-              onSaveDb={() => void handleSaveMenuToDatabase('Cadangan & Backup')}
               onRestoreBackup={handleRestoreBackup}
               onResetAll={handleResetAll}
               onNotify={notify}
@@ -2388,8 +2590,6 @@ export default function App() {
               schools={state.adminSchools}
               activeNpsn={state.school.npsn}
               users={state.users || []}
-              savingDb={savingDb}
-              onSaveDb={() => void handleSaveMenuToDatabase('Sekolah Binaan')}
               onAddModal={() => setAddSchoolOpen(true)}
               onSwitchSchool={handleSwitchSchool}
               onDeleteSchool={handleDeleteAdminSchool}
@@ -2401,8 +2601,6 @@ export default function App() {
           {activePage === 'admin-monitoring' && (
             <AdminMonitoringView
               schools={state.adminSchools}
-              savingDb={savingDb}
-              onSaveDb={() => void handleSaveMenuToDatabase('Monitoring PBD')}
               onSwitchSchool={handleSwitchSchool}
             />
           )}
@@ -2439,6 +2637,10 @@ export default function App() {
             />
           )}
         </main>
+
+        <footer className="no-print border-t border-slate-200 bg-white/80 px-3 sm:px-4 pt-3.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:py-3.5 text-center text-xs text-slate-500">
+          Arpena | <span className="font-medium text-slate-600">® Dev by Meyga</span>
+        </footer>
       </div>
 
       {/* Modals */}
@@ -2448,7 +2650,9 @@ export default function App() {
         open={kamusArkasOpen}
         tahun={state.adminSettings.tahun || '2026'}
         items={mergedKamusArkas}
+        kamusBarang={mergedKamusBarang}
         customCount={customKamusArkas.length}
+        context={arkasPickerContext}
         onClose={() => {
           setKamusArkasOpen(false);
           setArkasPickerTarget(null);
@@ -2463,12 +2667,14 @@ export default function App() {
         open={kamusBarangOpen}
         tahun={state.adminSettings.tahun || '2026'}
         items={mergedKamusBarang}
+        kamusArkas={mergedKamusArkas}
         customCount={customKamusBarang.length}
+        context={barangPickerContext}
         onClose={() => {
           setKamusBarangOpen(false);
           setBarangPickerTarget(null);
         }}
-        onSelect={barangPickerTarget !== null ? handleSelectKamusBarang : undefined}
+        onSelect={barangPickerTarget ? handleSelectKamusBarang : undefined}
         onImportExcel={handleImportKamusBarang}
         onResetCustom={() => void handleResetKamusBarang()}
         onImportError={(msg) => notify(msg, 'error')}

@@ -3,8 +3,10 @@ import {
   ArrowRight,
   BookOpen,
   Download,
+  Link2,
   Plus,
   Printer,
+  RefreshCw,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -36,6 +38,8 @@ interface RktViewProps {
   onUpdate: (id: number, patch: Partial<RktItem>) => void;
   onDelete: (id: number) => void;
   onPickArkasCode: (id: number) => void;
+  onPickBarangCode?: (id: number) => void;
+  onSyncAll?: () => void;
   onSendToArkas: (item: RktItem) => void;
   onSaveDb?: () => void;
 }
@@ -53,6 +57,8 @@ export function RktView({
   onUpdate,
   onDelete,
   onPickArkasCode,
+  onPickBarangCode,
+  onSyncAll,
   onSendToArkas,
   onSaveDb,
 }: RktViewProps) {
@@ -166,6 +172,17 @@ export function RktView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {onSyncAll && (
+                  <button
+                    type="button"
+                    onClick={onSyncAll}
+                    title="Sinkronkan seluruh kegiatan berbiaya dengan referensi Kode ARKAS, Rekening, dan Kode Barang terbaru"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Sinkronkan Kode</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -429,26 +446,45 @@ export function RktView({
                             ))}
                           </select>
                         </td>
-                        <td className="px-2 py-3 text-center border-r border-slate-100">
+                        <td className="px-2 py-3 text-center border-r border-slate-100 space-y-1.5">
                           {isCosted ? (
-                            <div className="flex items-center gap-1 w-full">
-                              <input
-                                type="text"
-                                value={r.kodeArkas}
-                                onChange={(e) => onUpdate(r.id, { kodeArkas: e.target.value })}
-                                placeholder="04.06.13"
-                                title={refArkas?.uraian || 'Kode ARKAS'}
-                                className="min-w-0 flex-1 text-center text-xs font-mono font-semibold text-brand-700 bg-brand-50 border border-brand-200 rounded-md px-1.5 py-1 outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => onPickArkasCode(r.id)}
-                                title="Pilih dari Referensi Kode ARKAS"
-                                className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 shrink-0 cursor-pointer"
-                              >
-                                <BookOpen className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            <>
+                              <div className="flex items-center gap-1 w-full">
+                                <input
+                                  type="text"
+                                  value={r.kodeArkas}
+                                  onChange={(e) => onUpdate(r.id, { kodeArkas: e.target.value })}
+                                  placeholder="04.06.13"
+                                  title={refArkas?.uraian || 'Kode ARKAS'}
+                                  className="min-w-0 flex-1 text-center text-xs font-mono font-semibold text-brand-700 bg-brand-50 border border-brand-200 rounded-md px-1.5 py-1 outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => onPickArkasCode(r.id)}
+                                  title="Cari & pilih Kode ARKAS yang cocok"
+                                  className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 shrink-0 cursor-pointer"
+                                >
+                                  <BookOpen className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              {onPickBarangCode && (
+                                <button
+                                  type="button"
+                                  onClick={() => onPickBarangCode(r.id)}
+                                  title={
+                                    r.rekeningBelanja
+                                      ? `Rekening: ${r.rekeningBelanja} (klik untuk ubah)`
+                                      : 'Pilih Kode Rekening / Kode Barang'
+                                  }
+                                  className="w-full inline-flex items-center justify-center gap-1 px-1.5 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-brand-50 hover:border-brand-200 text-[10px] font-mono text-slate-600 hover:text-brand-700 transition-colors cursor-pointer truncate"
+                                >
+                                  <Link2 className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="truncate">
+                                    {r.kodeBarang || 'Pilih Rekening'}
+                                  </span>
+                                </button>
+                              )}
+                            </>
                           ) : (
                             <span className="text-slate-400 font-mono">-</span>
                           )}
@@ -631,22 +667,44 @@ export function RktView({
                         ))}
                       </select>
                       {isCosted && (
-                        <div className="col-span-2 flex items-center gap-1">
-                          <input
-                            type="text"
-                            value={r.kodeArkas}
-                            onChange={(e) => onUpdate(r.id, { kodeArkas: e.target.value })}
-                            placeholder="Kode ARKAS"
-                            className="flex-1 font-mono text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 rounded px-2 py-1.5 outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => onPickArkasCode(r.id)}
-                            className="p-2 rounded border border-slate-200 bg-white text-slate-600 cursor-pointer"
-                          >
-                            <BookOpen className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        <>
+                          <div className="col-span-2 flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={r.kodeArkas}
+                              onChange={(e) => onUpdate(r.id, { kodeArkas: e.target.value })}
+                              placeholder="Kode ARKAS"
+                              className="flex-1 min-w-0 font-mono text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 rounded px-2 py-1.5 outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => onPickArkasCode(r.id)}
+                              title="Pilih Kode ARKAS"
+                              className="p-2 rounded border border-slate-200 bg-white text-slate-600 cursor-pointer"
+                            >
+                              <BookOpen className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          {onPickBarangCode && (
+                            <div className="col-span-2 flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={r.kodeBarang || ''}
+                                onChange={(e) => onUpdate(r.id, { kodeBarang: e.target.value })}
+                                placeholder="Kode Rekening / Barang"
+                                className="flex-1 min-w-0 font-mono text-xs text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onPickBarangCode(r.id)}
+                                title="Pilih Kode Rekening / Barang"
+                                className="p-2 rounded border border-slate-200 bg-white text-slate-600 cursor-pointer"
+                              >
+                                <Link2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
