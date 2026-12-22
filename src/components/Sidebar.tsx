@@ -81,8 +81,15 @@ export function Sidebar({
     ? ADMIN_SIDEBAR_NAV
     : MAIN_NAV.filter((item) => allowed.includes(item.id));
 
-  const hasCustomSchoolLogo = Boolean(school.logo);
-  const activeLogo = school.logo || adminSettings?.logoSidebar || adminSettings?.logoKabupaten;
+  const isAdmin = school.role === 'Admin Dinas';
+  const instansiName = adminSettings?.instansi?.trim() || 'Dinas Pendidikan';
+  const displayName = isAdmin ? instansiName : (school.name || 'Profil Sekolah Belum Diisi');
+  const hasCustomLogo = isAdmin
+    ? Boolean(adminSettings?.logoKabupaten || adminSettings?.logoSidebar)
+    : Boolean(school.logo);
+  const activeLogo = isAdmin
+    ? adminSettings?.logoKabupaten || adminSettings?.logoSidebar
+    : school.logo || adminSettings?.logoSidebar || adminSettings?.logoKabupaten;
 
   return (
     <>
@@ -103,14 +110,14 @@ export function Sidebar({
           <div className="flex items-center gap-3 min-w-0">
             <div
               className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ${
-                hasCustomSchoolLogo ? 'bg-white border border-white/30 p-0.5' : 'bg-white/10 border border-white/15'
+                hasCustomLogo ? 'bg-white border border-white/30 p-0.5' : 'bg-white/10 border border-white/15'
               }`}
             >
               <BrandMark
                 className="w-7 h-7"
                 logo={activeLogo}
-                alt={school.name}
-                white={!hasCustomSchoolLogo}
+                alt={displayName}
+                white={!hasCustomLogo}
               />
             </div>
             {!collapsed && (
@@ -175,10 +182,10 @@ export function Sidebar({
           {!collapsed && (
             <div className="px-3 py-2.5 rounded-lg bg-white/6 border border-white/10">
               <p className="text-xs font-semibold text-white truncate">
-                {school.role === 'Admin Dinas' ? (school.name || 'Administrator Dinas') : (school.name || 'Profil Sekolah Belum Diisi')}
+                {displayName}
               </p>
               <p className="text-[11px] text-brand-200/80 mt-0.5 font-mono tabular-nums">
-                {school.role === 'Admin Dinas'
+                {isAdmin
                   ? 'Administrator Dinas'
                   : `${school.role}${school.npsn ? ` · NPSN ${school.npsn}` : ''}`}
               </p>

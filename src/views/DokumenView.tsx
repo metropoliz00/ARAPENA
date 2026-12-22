@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Landmark,
   ListChecks,
+  Loader2,
   Maximize2,
   Printer,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ import { buildDokumenStats, formatListId } from '../utils/dokumenStats';
 import { FormattedCellText, resolveSelectedInspirasi } from '../components/FormattedCellText';
 import { ScaledPrintPage } from '../components/ScaledPrintPage';
 import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
+import { exportPbdVectorPdf } from '../utils/pdfExporter';
 import { splitPenjelasanSteps, stripBiayaTag } from './RkjmView';
 
 function CoverEmblem({
@@ -194,6 +196,9 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   const [zoomMode, setZoomMode] = useState<'fit' | number>('fit');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -551,13 +556,56 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                   buildPbdDocumentFilename(school.npsn, school.name, tahun)
                 )
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Cetak Dokumen</span>
+              <span>Cetak</span>
+            </button>
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={async () => {
+                if (downloadingPdf) return;
+                setPdfError(null);
+                setDownloadingPdf(true);
+                setPdfStatus('Menyiapkan PDF...');
+                try {
+                  const filename = buildPbdDocumentFilename(school.npsn, school.name, tahun);
+                  const res = await exportPbdVectorPdf({
+                    state,
+                    kamusArkas,
+                    filename,
+                    onProgress: (label) => setPdfStatus(label),
+                  });
+                  if (!res.ok) {
+                    setPdfError(res.error || 'Gagal mengunduh file PDF.');
+                  }
+                } finally {
+                  setDownloadingPdf(false);
+                  setPdfStatus(null);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-65 cursor-pointer"
+            >
+              {downloadingPdf ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>{pdfStatus || 'Membuat PDF...'}</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download PDF</span>
+                </>
+              )}
             </button>
           </div>
         </div>
+        {pdfError && (
+          <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+            Gagal mengunduh PDF: {pdfError}
+          </p>
+        )}
 
         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
@@ -952,14 +1000,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                 sebagaimana telah diubah dengan Peraturan Pemerintah Nomor 4 Tahun 2022;
               </li>
               <li>
-                Peraturan Menteri Pendidikan, Kebudayaan, Riset, dan Teknologi mengenai Sistem
-                Evaluasi Pendidikan dan pemanfaatan profil/Rapor Pendidikan untuk Perencanaan
-                Berbasis Data;
+                Peraturan Menteri Pendidikan Dasar dan Menengah mengenai Sistem Evaluasi Pendidikan
+                dan pemanfaatan profil/Rapor Pendidikan untuk Perencanaan Berbasis Data;
               </li>
               <li>
-                Peraturan Menteri Pendidikan, Kebudayaan, Riset, dan Teknologi mengenai Petunjuk
-                Teknis Pengelolaan Dana Bantuan Operasional Satuan Pendidikan (BOSP) Tahun Anggaran{' '}
-                {tahun};
+                Peraturan Menteri Pendidikan Dasar dan Menengah mengenai Petunjuk Teknis Pengelolaan
+                Dana Bantuan Operasional Satuan Pendidikan (BOSP) Tahun Anggaran {tahun};
               </li>
               <li>
                 Ketentuan dan kebijakan daerah dari {instansi} Kabupaten {kabName} terkait
@@ -1731,7 +1777,17 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                                 </div>
                               )}
                             </td>
-                            <td className="p-1.5 text-center font-semibold border-r border-slate-100">
+                            <td
+                              className={`p-1.5 text-center font-bold border-r border-slate-100 ${
+                                String(b.prioritas || '').toLowerCase() === 'tinggi'
+                                  ? 'bg-red-50 text-red-700'
+                                  : String(b.prioritas || '').toLowerCase() === 'sedang'
+                                    ? 'bg-orange-50 text-orange-700'
+                                    : String(b.prioritas || '').toLowerCase() === 'rendah'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'text-slate-600'
+                              }`}
+                            >
                               {b.prioritas}
                             </td>
                             <td className="p-1.5 text-center">{b.status}</td>

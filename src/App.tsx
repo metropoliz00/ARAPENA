@@ -2534,7 +2534,11 @@ export default function App() {
         <Header
           activePage={activePage}
           role={state.school.role}
-          schoolName={state.school.name}
+          schoolName={
+            state.school.role === 'Admin Dinas'
+              ? state.adminSettings.instansi?.trim() || 'Dinas Pendidikan'
+              : state.school.name
+          }
           tahun={state.adminSettings.tahun || '2026'}
           onChangeTahun={handleChangeTahun}
           onOpenSidebar={() => setSidebarOpen(true)}

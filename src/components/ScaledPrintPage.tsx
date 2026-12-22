@@ -102,6 +102,9 @@ export function ScaledPrintPage({
         {/* Kertas A4 ukuran asli yang diskalakan */}
         <div
           ref={sheetRef}
+          data-print-sheet="true"
+          data-orientation={orientation}
+          data-page-label={pageLabel}
           className={`print-sheet-paper ${printPageClass} bg-white text-slate-900 shadow-md ring-1 ring-slate-300/80 flex flex-col relative ${padClass}`}
           style={{
             width: `${dims.width}px`,
@@ -112,9 +115,10 @@ export function ScaledPrintPage({
         >
           <div className="print-sheet-body flex-1 flex flex-col">{children}</div>
 
-          {/* Footer pratinjau agar identik dengan margin @page saat cetak */}
+          {/* Footer pratinjau agar identik dengan margin @page saat cetak / ekspor PDF */}
           {shouldShowFooter && (
             <div
+              data-pdf-footer="true"
               className={`no-print absolute ${footerPosClass} pt-1.5 border-t border-slate-300 flex items-center justify-between gap-4 text-[10px] text-slate-500`}
             >
               <span className="truncate">

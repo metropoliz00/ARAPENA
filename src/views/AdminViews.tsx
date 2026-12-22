@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  ChevronUp,
   Edit3,
   LogIn,
   Plus,
@@ -68,6 +69,7 @@ export function AdminSekolahView({
   const [uEmail, setUEmail] = useState('');
   const [uPassword, setUPassword] = useState('');
   const [uAktif, setUAktif] = useState(true);
+  const [showUserForm, setShowUserForm] = useState(false);
   const [savingUser, setSavingUser] = useState(false);
 
   const filtered = schools.filter((s) => {
@@ -77,7 +79,7 @@ export function AdminSekolahView({
 
   const uploaded = schools.filter((s) => (s.progress || 0) >= 30).length;
 
-  const resetUserForm = () => {
+  const resetUserForm = (collapse = false) => {
     setEditingId(undefined);
     setUUsername('');
     setUNama('');
@@ -86,6 +88,7 @@ export function AdminSekolahView({
     setUEmail('');
     setUPassword('');
     setUAktif(true);
+    if (collapse) setShowUserForm(false);
   };
 
   const handleEditUser = (u: AppUserAccount) => {
@@ -97,6 +100,7 @@ export function AdminSekolahView({
     setUEmail(u.email || '');
     setUPassword('');
     setUAktif(u.aktif);
+    setShowUserForm(true);
   };
 
   const handleUserSubmit = async (e: FormEvent) => {
@@ -114,7 +118,7 @@ export function AdminSekolahView({
         password: uPassword.trim(),
         aktif: uAktif,
       });
-      if (ok) resetUserForm();
+      if (ok) resetUserForm(true);
     } finally {
       setSavingUser(false);
     }
@@ -353,143 +357,175 @@ export function AdminSekolahView({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Form Tambah / Edit Akun */}
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-brand-700" />
-                <span>{editingId ? 'Edit Akun Pengguna' : 'Tambah Akun Sekolah'}</span>
-              </h3>
-              {editingId && (
+        <div className="space-y-4">
+          {/* Panel Tambah / Edit Akun (default minimize) */}
+          {showUserForm ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 animate-fade-in">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <UserPlus className="w-4 h-4 text-brand-700" />
+                  <span>{editingId ? 'Edit Akun Pengguna' : 'Tambah Akun Sekolah'}</span>
+                </h3>
                 <button
                   type="button"
-                  onClick={resetUserForm}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  onClick={() => resetUserForm(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer"
                 >
-                  Batal Edit
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  <span>{editingId ? 'Batal & Tutup' : 'Tutup Form'}</span>
                 </button>
-              )}
-            </div>
-
-            <form onSubmit={(e) => void handleUserSubmit(e)} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Username / Kode Login
-                </label>
-                <input
-                  type="text"
-                  value={uUsername}
-                  onChange={(e) => setUUsername(e.target.value)}
-                  placeholder="Contoh: 20504760 atau operator_sd1"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono outline-none focus:border-brand-600"
-                  required
-                />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nama Lengkap
-                </label>
-                <input
-                  type="text"
-                  value={uNama}
-                  onChange={(e) => setUNama(e.target.value)}
-                  placeholder="Nama operator / kepala sekolah"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Peran</label>
-                <select
-                  value={uRole}
-                  onChange={(e) => setURole(e.target.value as UserRole)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-brand-600"
-                >
-                  <option value="Operator Sekolah">Operator Sekolah</option>
-                  <option value="Kepala Sekolah">Kepala Sekolah</option>
-                  <option value="Admin Dinas">Admin Dinas</option>
-                </select>
-              </div>
-
-              {uRole !== 'Admin Dinas' && (
+              <form
+                onSubmit={(e) => void handleUserSubmit(e)}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+              >
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Sekolah (NPSN)
+                    Username / Kode Login
                   </label>
+                  <input
+                    type="text"
+                    value={uUsername}
+                    onChange={(e) => setUUsername(e.target.value)}
+                    placeholder="Contoh: 20504760 atau operator_sd1"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono outline-none focus:border-brand-600"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    type="text"
+                    value={uNama}
+                    onChange={(e) => setUNama(e.target.value)}
+                    placeholder="Nama operator / kepala sekolah"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Peran</label>
                   <select
-                    value={uNpsn}
-                    onChange={(e) => setUNpsn(e.target.value)}
+                    value={uRole}
+                    onChange={(e) => setURole(e.target.value as UserRole)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-brand-600"
                   >
-                    <option value="">-- Pilih Sekolah --</option>
-                    {schools.map((sc) => (
-                      <option key={sc.npsn} value={sc.npsn}>
-                        {sc.npsn} — {sc.name}
-                      </option>
-                    ))}
+                    <option value="Operator Sekolah">Operator Sekolah</option>
+                    <option value="Kepala Sekolah">Kepala Sekolah</option>
+                    <option value="Admin Dinas">Admin Dinas</option>
                   </select>
                 </div>
+
+                {uRole !== 'Admin Dinas' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Sekolah (NPSN)
+                    </label>
+                    <select
+                      value={uNpsn}
+                      onChange={(e) => setUNpsn(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-brand-600"
+                    >
+                      <option value="">-- Pilih Sekolah --</option>
+                      {schools.map((sc) => (
+                        <option key={sc.npsn} value={sc.npsn}>
+                          {sc.npsn} — {sc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Email (Opsional)
+                  </label>
+                  <input
+                    type="email"
+                    value={uEmail}
+                    onChange={(e) => setUEmail(e.target.value)}
+                    placeholder="operator@sekolah.sch.id"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {editingId ? 'Kata Sandi Baru (Kosongkan jika tetap)' : 'Kata Sandi'}
+                  </label>
+                  <input
+                    type="password"
+                    value={uPassword}
+                    onChange={(e) => setUPassword(e.target.value)}
+                    placeholder="Minimal 6 karakter"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600"
+                    required={!editingId}
+                  />
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={uAktif}
+                      onChange={(e) => setUAktif(e.target.checked)}
+                      className="w-4 h-4 accent-brand-700 rounded"
+                    />
+                    <span>Akun aktif (izinkan masuk)</span>
+                  </label>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => resetUserForm(true)}
+                      className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingUser}
+                      className="inline-flex items-center justify-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>
+                        {savingUser ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Buat Akun'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          ) : null}
+
+          {/* Tabel Daftar Akun (Penuh saat form minimize) */}
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Daftar Akun Pengguna Sekolah</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Kelola akses login untuk operator, kepala sekolah, dan admin tiap satuan
+                  pendidikan.
+                </p>
+              </div>
+              {!showUserForm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetUserForm(false);
+                    setShowUserForm(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Tambah Akun</span>
+                </button>
               )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email (Opsional)
-                </label>
-                <input
-                  type="email"
-                  value={uEmail}
-                  onChange={(e) => setUEmail(e.target.value)}
-                  placeholder="operator@sekolah.sch.id"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {editingId ? 'Kata Sandi Baru (Kosongkan jika tetap)' : 'Kata Sandi'}
-                </label>
-                <input
-                  type="password"
-                  value={uPassword}
-                  onChange={(e) => setUPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none focus:border-brand-600"
-                  required={!editingId}
-                />
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none pt-1">
-                <input
-                  type="checkbox"
-                  checked={uAktif}
-                  onChange={(e) => setUAktif(e.target.checked)}
-                  className="w-4 h-4 accent-brand-700 rounded"
-                />
-                <span>Akun aktif (izinkan masuk)</span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={savingUser}
-                className="w-full inline-flex items-center justify-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>{savingUser ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Buat Akun'}</span>
-              </button>
-            </form>
-          </div>
-
-          {/* Tabel Daftar Akun */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200">
-              <h3 className="text-sm font-bold text-slate-900">Daftar Akun Pengguna Sekolah</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Kelola akses login untuk operator, kepala sekolah, dan admin tiap satuan
-                pendidikan.
-              </p>
             </div>
 
             <div className="md:hidden divide-y divide-slate-200">
@@ -545,7 +581,8 @@ export function AdminSekolahView({
               })}
               {!users.length && (
                 <p className="px-4 py-8 text-center text-slate-400">
-                  Belum ada akun terdaftar. Buat akun baru melalui formulir di atas.
+                  Belum ada akun terdaftar. Klik tombol &ldquo;Tambah Akun&rdquo; untuk membuat akun
+                  baru.
                 </p>
               )}
             </div>
