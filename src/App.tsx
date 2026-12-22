@@ -5,6 +5,7 @@ import type {
   AppState,
   AppUserAccount,
   ArkasItem,
+  BenahiBiayaMode,
   BenahiItem,
   BenahiStatus,
   KamusArkasItem,
@@ -1096,6 +1097,7 @@ export default function App() {
     tautan: string;
     prioritas: PrioritasLevel;
     status: BenahiStatus;
+    pilihanBiaya?: BenahiBiayaMode;
   }) => {
     const newItem: BenahiItem = { id: Date.now(), ...item };
     updateState((prev) => ({
@@ -1104,6 +1106,21 @@ export default function App() {
       benahiSaved: false,
     }));
     notify('Program Benahi ditambahkan.');
+  };
+
+  const handleBulkSetBenahiBiaya = (mode: BenahiBiayaMode) => {
+    updateState((prev) => ({
+      ...prev,
+      benahi: prev.benahi.map((b) => ({ ...b, pilihanBiaya: mode })),
+      benahiSaved: false,
+    }));
+    const label =
+      mode === 'Berbiaya'
+        ? 'Berbiaya saja'
+        : mode === 'Tidak Berbiaya'
+          ? 'Tidak Berbiaya saja'
+          : 'Keduanya (Berbiaya & Tidak Berbiaya)';
+    notify(`Skema biaya semua Program Benahi diatur ke ${label}.`, 'info');
   };
 
   const handleSaveBenahi = () => {
@@ -1185,7 +1202,11 @@ export default function App() {
           kamusBarang: mergedKamusBarang,
         });
 
-        // 1. Hubungkan ke RKJM (tanpa label [TIDAK BERBIAYA] / [BERBIAYA], penjelasan bernomor)
+        const biayaMode: BenahiBiayaMode = b.pilihanBiaya || 'Semua';
+        const includeFree = biayaMode === 'Semua' || biayaMode === 'Tidak Berbiaya';
+        const includeCosted = biayaMode === 'Semua' || biayaMode === 'Berbiaya';
+
+        // 1. Hubungkan ke RKJM sesuai pilihan Berbiaya / Tidak Berbiaya
         const stripTag = (txt: string) =>
           String(txt || '')
             .replace(/^\[(?:TIDAK\s+)?(?:BERBIAYA|BERBAYAR)\]\s*/i, '')
@@ -1193,67 +1214,71 @@ export default function App() {
         const isBudgetedExplanation = (txt: string) =>
           /\[ARKAS\b|Anggaran:\s*Rp\s*[1-9]/i.test(String(txt || ''));
 
-        const freeKegiatan = stripTag(plan.tidakBerbiaya.benahi);
-        const freePenjelasan = plan.tidakBerbiaya.kegiatan
-          .map((uraian, i) => `${i + 1}. ${uraian}`)
-          .join('\n');
-        if (
-          !nextRkjm.some(
-            (r) =>
-              r.identifikasi === b.indikator &&
-              stripTag(r.kegiatan) === freeKegiatan &&
-              !isBudgetedExplanation(r.penjelasan)
-          )
-        ) {
-          nextRkjm.push({
-            id: nextId(),
-            identifikasi: b.indikator,
-            akar: b.akar,
-            kegiatan: freeKegiatan,
-            penjelasan: freePenjelasan,
-            y25: true,
-            p25: 100,
-            y26: true,
-            p26: 100,
-            y27: false,
-            p27: 0,
-            y28: false,
-            p28: 0,
-          });
-          rkjmAdded++;
+        if (includeFree) {
+          const freeKegiatan = stripTag(plan.tidakBerbiaya.benahi);
+          const freePenjelasan = plan.tidakBerbiaya.kegiatan
+            .map((uraian, i) => `${i + 1}. ${uraian}`)
+            .join('\n');
+          if (
+            !nextRkjm.some(
+              (r) =>
+                r.identifikasi === b.indikator &&
+                stripTag(r.kegiatan) === freeKegiatan &&
+                !isBudgetedExplanation(r.penjelasan)
+            )
+          ) {
+            nextRkjm.push({
+              id: nextId(),
+              identifikasi: b.indikator,
+              akar: b.akar,
+              kegiatan: freeKegiatan,
+              penjelasan: freePenjelasan,
+              y25: true,
+              p25: 100,
+              y26: true,
+              p26: 100,
+              y27: false,
+              p27: 0,
+              y28: false,
+              p28: 0,
+            });
+            rkjmAdded++;
+          }
         }
 
-        const costedKegiatan = stripTag(plan.berbiaya.benahi);
-        const costedPenjelasan = plan.berbiaya.kegiatan
-          .map(
-            (act, i) =>
-              `${i + 1}. ${act.uraian} [ARKAS ${act.kodeArkas} | Rek. ${act.kodeBarang}]`
-          )
-          .join('\n');
-        if (
-          !nextRkjm.some(
-            (r) =>
-              r.identifikasi === b.indikator &&
-              stripTag(r.kegiatan) === costedKegiatan &&
-              isBudgetedExplanation(r.penjelasan)
-          )
-        ) {
-          nextRkjm.push({
-            id: nextId(),
-            identifikasi: b.indikator,
-            akar: b.akar,
-            kegiatan: costedKegiatan,
-            penjelasan: costedPenjelasan,
-            y25: true,
-            p25: 100,
-            y26: true,
-            p26: 100,
-            y27: false,
-            p27: 0,
-            y28: false,
-            p28: 0,
-          });
-          rkjmAdded++;
+        if (includeCosted) {
+          const costedKegiatan = stripTag(plan.berbiaya.benahi);
+          const costedPenjelasan = plan.berbiaya.kegiatan
+            .map(
+              (act, i) =>
+                `${i + 1}. ${act.uraian} [ARKAS ${act.kodeArkas} | Rek. ${act.kodeBarang}]`
+            )
+            .join('\n');
+          if (
+            !nextRkjm.some(
+              (r) =>
+                r.identifikasi === b.indikator &&
+                stripTag(r.kegiatan) === costedKegiatan &&
+                isBudgetedExplanation(r.penjelasan)
+            )
+          ) {
+            nextRkjm.push({
+              id: nextId(),
+              identifikasi: b.indikator,
+              akar: b.akar,
+              kegiatan: costedKegiatan,
+              penjelasan: costedPenjelasan,
+              y25: true,
+              p25: 100,
+              y26: true,
+              p26: 100,
+              y27: false,
+              p27: 0,
+              y28: false,
+              p28: 0,
+            });
+            rkjmAdded++;
+          }
         }
 
         // 2. Hubungkan ke RKJP
@@ -2605,6 +2630,7 @@ export default function App() {
               onAdd={() => setAddBenahiOpen(true)}
               onSaveBenahi={handleSaveBenahi}
               onUpdate={handleUpdateBenahi}
+              onBulkSetBiaya={handleBulkSetBenahiBiaya}
               onDelete={handleDeleteBenahi}
               onOpenKamus={() => setKamusIndOpen(true)}
             />

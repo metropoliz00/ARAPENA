@@ -43,6 +43,8 @@ export type PrioritasLevel = 'Tinggi' | 'Sedang' | 'Rendah';
 
 export type BenahiStatus = 'Direncanakan' | 'Berjalan' | 'Selesai';
 
+export type BenahiBiayaMode = 'Semua' | 'Berbiaya' | 'Tidak Berbiaya';
+
 export type SchoolStatusType = 'Negeri' | 'Swasta';
 
 export interface BospConfig {
@@ -103,6 +105,7 @@ export interface BenahiItem {
   tautan: string;
   prioritas: PrioritasLevel;
   status: BenahiStatus;
+  pilihanBiaya?: BenahiBiayaMode;
 }
 
 export interface RkjmItem {

@@ -1,4 +1,5 @@
 import type {
+  BenahiBiayaMode,
   BenahiItem,
   IndicatorItem,
   KamusArkasItem,
@@ -186,6 +187,7 @@ export function generateRktActivitiesFromSource(params: {
   inspirasi: string;
   selectedInspirasi?: string;
   standarOverride?: StandarNasionalKode;
+  biayaFilter?: BenahiBiayaMode;
   tahun?: string;
   kamusArkas?: KamusArkasItem[];
   kamusBarang?: KamusBarangItem[];
@@ -238,7 +240,11 @@ export function generateRktActivitiesFromSource(params: {
     };
   });
 
-  return [...freeRows, ...costedRows];
+  const mode: BenahiBiayaMode = params.biayaFilter || 'Semua';
+  const includeFree = mode === 'Semua' || mode === 'Tidak Berbiaya';
+  const includeCosted = mode === 'Semua' || mode === 'Berbiaya';
+
+  return [...(includeFree ? freeRows : []), ...(includeCosted ? costedRows : [])];
 }
 
 export function expandBenahiToRktRows(
@@ -257,6 +263,7 @@ export function expandBenahiToRktRows(
     inspirasi: item.inspirasi,
     selectedInspirasi: item.selectedInspirasi,
     standarOverride: item.standarKode,
+    biayaFilter: item.pilihanBiaya,
     tahun,
     kamusArkas,
     kamusBarang,
@@ -362,6 +369,7 @@ export function expandBenahiToRkjpRows(
     inspirasi: item.inspirasi,
     selectedInspirasi: item.selectedInspirasi,
     standarOverride: item.standarKode,
+    biayaFilter: item.pilihanBiaya,
     tahun,
     kamusArkas,
     kamusBarang,

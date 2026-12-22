@@ -37,6 +37,7 @@ import {
 } from '../utils/referenceMatcher';
 import type {
   AdminSchool,
+  BenahiBiayaMode,
   BenahiStatus,
   JenisBelanja,
   KamusArkasItem,
@@ -1069,6 +1070,7 @@ interface AddBenahiModalProps {
     tautan: string;
     prioritas: PrioritasLevel;
     status: BenahiStatus;
+    pilihanBiaya?: BenahiBiayaMode;
   }) => void;
 }
 
@@ -1080,6 +1082,7 @@ export function AddBenahiModal({ open, onClose, onSave }: AddBenahiModalProps) {
   const [tautan, setTautan] = useState('https://guru.kemdikbud.go.id/');
   const [prioritas, setPrioritas] = useState<PrioritasLevel>('Tinggi');
   const [status, setStatus] = useState<BenahiStatus>('Direncanakan');
+  const [pilihanBiaya, setPilihanBiaya] = useState<BenahiBiayaMode>('Semua');
 
   if (!open) return null;
 
@@ -1094,6 +1097,7 @@ export function AddBenahiModal({ open, onClose, onSave }: AddBenahiModalProps) {
       tautan: tautan.trim() || 'https://guru.kemdikbud.go.id/',
       prioritas,
       status,
+      pilihanBiaya,
     });
     setIndikator('');
     setAkar('');
@@ -1101,6 +1105,7 @@ export function AddBenahiModal({ open, onClose, onSave }: AddBenahiModalProps) {
     setInspirasi('');
     setPrioritas('Tinggi');
     setStatus('Direncanakan');
+    setPilihanBiaya('Semua');
     onClose();
   };
 
@@ -1166,7 +1171,7 @@ export function AddBenahiModal({ open, onClose, onSave }: AddBenahiModalProps) {
               className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-brand-600"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Prioritas</label>
               <select
@@ -1189,6 +1194,20 @@ export function AddBenahiModal({ open, onClose, onSave }: AddBenahiModalProps) {
                 <option value="Direncanakan">Direncanakan</option>
                 <option value="Berjalan">Berjalan</option>
                 <option value="Selesai">Selesai</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Skema Biaya
+              </label>
+              <select
+                value={pilihanBiaya}
+                onChange={(e) => setPilihanBiaya(e.target.value as BenahiBiayaMode)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600"
+              >
+                <option value="Semua">Keduanya (Berbiaya &amp; Non)</option>
+                <option value="Berbiaya">Berbiaya Saja (ARKAS)</option>
+                <option value="Tidak Berbiaya">Tidak Berbiaya Saja</option>
               </select>
             </div>
           </div>

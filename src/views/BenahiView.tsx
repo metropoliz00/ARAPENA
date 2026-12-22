@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
+  BenahiBiayaMode,
   BenahiItem,
   BenahiStatus,
   IndicatorItem,
@@ -50,6 +51,7 @@ interface BenahiViewProps {
   onAdd: () => void;
   onSaveBenahi?: () => void;
   onUpdate: (id: number, patch: Partial<BenahiItem>) => void;
+  onBulkSetBiaya?: (mode: BenahiBiayaMode) => void;
   onDelete: (id: number) => void;
   onOpenKamus: () => void;
 }
@@ -262,6 +264,18 @@ function formatIndikatorScore(skor: number | undefined, satuan?: string): string
   return `${num}${satuan || ''}`;
 }
 
+function normalizeBiayaMode(mode?: BenahiBiayaMode): BenahiBiayaMode {
+  if (mode === 'Berbiaya' || mode === 'Tidak Berbiaya') return mode;
+  return 'Semua';
+}
+
+function getBiayaShortLabel(mode?: BenahiBiayaMode): string {
+  const m = normalizeBiayaMode(mode);
+  if (m === 'Berbiaya') return 'Berbiaya saja';
+  if (m === 'Tidak Berbiaya') return 'Non-biaya saja';
+  return 'Semua skema';
+}
+
 export function BenahiView({
   items,
   indicators = [],
@@ -277,6 +291,7 @@ export function BenahiView({
   onAdd,
   onSaveBenahi,
   onUpdate,
+  onBulkSetBiaya,
   onDelete,
   onOpenKamus,
 }: BenahiViewProps) {
@@ -435,8 +450,9 @@ export function BenahiView({
             Rekomendasi Program Benahi
           </h2>
           <p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
-            Pilih indikator yang dianggap prioritas lalu kirim langsung agar terhubung otomatis ke
-            RKJM, RKJP, RKT, dan ARKAS.
+            Pilih indikator prioritas dan tentukan skema <strong>Berbiaya</strong> atau{' '}
+            <strong>Tidak Berbiaya</strong> sebelum mengirim agar data yang masuk ke RKJM, RKJP,
+            RKT, dan ARKAS langsung mengerucut sesuai kebutuhan.
           </p>
         </div>
 
@@ -484,6 +500,22 @@ export function BenahiView({
             Diurutkan dari skor indikator terendah
           </p>
           <div className="flex flex-wrap items-center gap-2">
+            {onBulkSetBiaya && (
+              <select
+                aria-label="Atur skema biaya semua program benahi"
+                value=""
+                onChange={(e) => {
+                  const val = e.target.value as BenahiBiayaMode | '';
+                  if (val) onBulkSetBiaya(val);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold outline-none focus:border-brand-600 cursor-pointer"
+              >
+                <option value="">Atur Biaya Semua Baris...</option>
+                <option value="Berbiaya">Semua → Berbiaya saja</option>
+                <option value="Tidak Berbiaya">Semua → Tidak Berbiaya saja</option>
+                <option value="Semua">Semua → Keduanya (Berbiaya &amp; Non)</option>
+              </select>
+            )}
             {highUnsentCount > 0 && (
               <button
                 type="button"
@@ -644,40 +676,161 @@ export function BenahiView({
                             ))}
                           </select>
                           <div className="pt-1.5 space-y-2 text-[10.5px] leading-snug">
-                            <div className="border-l-2 border-slate-400 pl-2 py-0.5 space-y-0.5">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-bold text-slate-700">[TIDAK BERBIAYA]</span>
-                                <span className="font-mono tabular-nums text-slate-500">Rp 0</span>
+                            <div className="space-y-1">
+                              <span className="block text-[10px] font-semibold text-slate-500">
+                                Pilih Skema Biaya Dikirim:
+                              </span>
+                              <div
+                                role="group"
+                                aria-label="Pilih skema biaya yang dikirim"
+                                className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
+                              >
+                                {(
+                                  [
+                                    { value: 'Tidak Berbiaya', label: 'Non-Biaya' },
+                                    { value: 'Berbiaya', label: 'Berbiaya' },
+                                    { value: 'Semua', label: 'Keduanya' },
+                                  ] as Array<{ value: BenahiBiayaMode; label: string }>
+                                ).map((opt) => {
+                                  const active =
+                                    normalizeBiayaMode(item.pilihanBiaya) === opt.value;
+                                  return (
+                                    <button
+                                      key={opt.value}
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdate(item.id, { pilihanBiaya: opt.value })
+                                      }
+                                      className={`px-1.5 py-1 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+                                        active
+                                          ? opt.value === 'Berbiaya'
+                                            ? 'bg-brand-700 text-white shadow-2xs'
+                                            : opt.value === 'Tidak Berbiaya'
+                                              ? 'bg-emerald-700 text-white shadow-2xs'
+                                              : 'bg-slate-800 text-white shadow-2xs'
+                                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
                               </div>
-                              <p className="font-medium text-slate-800 text-justify">
-                                {structuredPlan.tidakBerbiaya.benahi}
-                              </p>
-                              <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
-                                {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
-                                  <li key={kIdx}>{k}</li>
-                                ))}
-                              </ul>
                             </div>
 
-                            <div className="border-l-2 border-brand-600 pl-2 py-0.5 space-y-0.5">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-bold text-brand-700">[BERBIAYA]</span>
-                                <span className="font-mono text-brand-700">ARKAS/BOSP</span>
-                              </div>
-                              <p className="font-medium text-slate-800 text-justify">
-                                {structuredPlan.berbiaya.benahi}
-                              </p>
-                              <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
-                                {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
-                                  <li key={aIdx}>
-                                    <span>{act.uraian}</span>
-                                    <span className="block font-mono text-[10px] text-brand-700 mt-0.5">
-                                      ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
+                            {(() => {
+                              const biayaMode = normalizeBiayaMode(item.pilihanBiaya);
+                              const freeActive =
+                                biayaMode === 'Semua' || biayaMode === 'Tidak Berbiaya';
+                              const costedActive =
+                                biayaMode === 'Semua' || biayaMode === 'Berbiaya';
+                              return (
+                                <>
+                                  <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() =>
+                                      onUpdate(item.id, {
+                                        pilihanBiaya:
+                                          biayaMode === 'Tidak Berbiaya'
+                                            ? 'Semua'
+                                            : 'Tidak Berbiaya',
+                                      })
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        onUpdate(item.id, {
+                                          pilihanBiaya:
+                                            biayaMode === 'Tidak Berbiaya'
+                                              ? 'Semua'
+                                              : 'Tidak Berbiaya',
+                                        });
+                                      }
+                                    }}
+                                    title="Klik untuk memilih skema Tidak Berbiaya saja"
+                                    className={`border-l-2 pl-2 pr-1.5 py-1 rounded-r-md transition-opacity cursor-pointer space-y-0.5 ${
+                                      freeActive
+                                        ? biayaMode === 'Tidak Berbiaya'
+                                          ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-200'
+                                          : 'border-slate-400 bg-slate-50/50'
+                                        : 'border-slate-200 opacity-45 hover:opacity-75'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span
+                                        className={`font-bold ${
+                                          freeActive && biayaMode === 'Tidak Berbiaya'
+                                            ? 'text-emerald-800'
+                                            : 'text-slate-700'
+                                        }`}
+                                      >
+                                        [TIDAK BERBIAYA]
+                                      </span>
+                                      <span className="font-mono tabular-nums text-[10px] text-slate-500">
+                                        {freeActive ? 'Rp 0 · Ikut dikirim' : 'Tidak dikirim'}
+                                      </span>
+                                    </div>
+                                    <p className="font-medium text-slate-800 text-justify">
+                                      {structuredPlan.tidakBerbiaya.benahi}
+                                    </p>
+                                    <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
+                                      {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
+                                        <li key={kIdx}>{k}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+
+                                  <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() =>
+                                      onUpdate(item.id, {
+                                        pilihanBiaya:
+                                          biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                                      })
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        onUpdate(item.id, {
+                                          pilihanBiaya:
+                                            biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                                        });
+                                      }
+                                    }}
+                                    title="Klik untuk memilih skema Berbiaya saja"
+                                    className={`border-l-2 pl-2 pr-1.5 py-1 rounded-r-md transition-opacity cursor-pointer space-y-0.5 ${
+                                      costedActive
+                                        ? biayaMode === 'Berbiaya'
+                                          ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-200'
+                                          : 'border-brand-600 bg-brand-50/30'
+                                        : 'border-slate-200 opacity-45 hover:opacity-75'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="font-bold text-brand-700">[BERBIAYA]</span>
+                                      <span className="font-mono text-[10px] text-brand-700">
+                                        {costedActive ? 'ARKAS/BOSP · Dikirim' : 'Tidak dikirim'}
+                                      </span>
+                                    </div>
+                                    <p className="font-medium text-slate-800 text-justify">
+                                      {structuredPlan.berbiaya.benahi}
+                                    </p>
+                                    <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
+                                      {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
+                                        <li key={aIdx}>
+                                          <span>{act.uraian}</span>
+                                          <span className="block font-mono text-[10px] text-brand-700 mt-0.5">
+                                            ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
+                                          </span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                         </div>
                       </td>
@@ -728,7 +881,7 @@ export function BenahiView({
                           <button
                             type="button"
                             onClick={() => onSendPriority(item)}
-                            title="Kirim indikator ini ke RKJM, RKJP, RKT, dan ARKAS"
+                            title={`Kirim indikator ini (${getBiayaShortLabel(item.pilihanBiaya)}) ke RKJM, RKJP, RKT, dan ARKAS`}
                             className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                               isItemConnected(item)
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
@@ -747,6 +900,9 @@ export function BenahiView({
                               </>
                             )}
                           </button>
+                          <span className="text-[10px] font-medium text-slate-500 leading-tight">
+                            {getBiayaShortLabel(item.pilihanBiaya)}
+                          </span>
                           <button
                             type="button"
                             onClick={() => onDelete(item.id)}
@@ -913,40 +1069,151 @@ export function BenahiView({
                           ))}
                         </select>
                         <div className="pt-1.5 space-y-2 text-[11px] leading-relaxed">
-                          <div className="border-l-2 border-slate-400 pl-2.5 py-0.5 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-slate-700">[TIDAK BERBIAYA]</span>
-                              <span className="font-mono tabular-nums text-slate-500">Rp 0</span>
+                          <div className="space-y-1">
+                            <span className="block text-[10.5px] font-semibold text-slate-500">
+                              Pilih Skema Biaya Dikirim:
+                            </span>
+                            <div
+                              role="group"
+                              aria-label="Pilih skema biaya yang dikirim"
+                              className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
+                            >
+                              {(
+                                [
+                                  { value: 'Tidak Berbiaya', label: 'Non-Biaya' },
+                                  { value: 'Berbiaya', label: 'Berbiaya' },
+                                  { value: 'Semua', label: 'Keduanya' },
+                                ] as Array<{ value: BenahiBiayaMode; label: string }>
+                              ).map((opt) => {
+                                const active =
+                                  normalizeBiayaMode(item.pilihanBiaya) === opt.value;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdate(item.id, { pilihanBiaya: opt.value })
+                                    }
+                                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                      active
+                                        ? opt.value === 'Berbiaya'
+                                          ? 'bg-brand-700 text-white shadow-2xs'
+                                          : opt.value === 'Tidak Berbiaya'
+                                            ? 'bg-emerald-700 text-white shadow-2xs'
+                                            : 'bg-slate-800 text-white shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
                             </div>
-                            <p className="font-medium text-slate-800 text-justify">
-                              {structuredPlan.tidakBerbiaya.benahi}
-                            </p>
-                            <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
-                              {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
-                                <li key={kIdx}>{k}</li>
-                              ))}
-                            </ul>
                           </div>
 
-                          <div className="border-l-2 border-brand-600 pl-2.5 py-0.5 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-brand-700">[BERBIAYA]</span>
-                              <span className="font-mono text-brand-700">ARKAS/BOSP</span>
-                            </div>
-                            <p className="font-medium text-slate-800 text-justify">
-                              {structuredPlan.berbiaya.benahi}
-                            </p>
-                            <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
-                              {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
-                                <li key={aIdx}>
-                                  <span>{act.uraian}</span>
-                                  <span className="block font-mono text-[10.5px] text-brand-700 mt-0.5">
-                                    ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
+                          {(() => {
+                            const biayaMode = normalizeBiayaMode(item.pilihanBiaya);
+                            const freeActive =
+                              biayaMode === 'Semua' || biayaMode === 'Tidak Berbiaya';
+                            const costedActive =
+                              biayaMode === 'Semua' || biayaMode === 'Berbiaya';
+                            return (
+                              <>
+                                <div
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() =>
+                                    onUpdate(item.id, {
+                                      pilihanBiaya:
+                                        biayaMode === 'Tidak Berbiaya'
+                                          ? 'Semua'
+                                          : 'Tidak Berbiaya',
+                                    })
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      onUpdate(item.id, {
+                                        pilihanBiaya:
+                                          biayaMode === 'Tidak Berbiaya'
+                                            ? 'Semua'
+                                            : 'Tidak Berbiaya',
+                                      });
+                                    }
+                                  }}
+                                  className={`border-l-2 pl-2.5 pr-2 py-1 rounded-r-md transition-opacity cursor-pointer space-y-1 ${
+                                    freeActive
+                                      ? biayaMode === 'Tidak Berbiaya'
+                                        ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-200'
+                                        : 'border-slate-400 bg-white'
+                                      : 'border-slate-200 opacity-45'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-700">[TIDAK BERBIAYA]</span>
+                                    <span className="font-mono tabular-nums text-[10.5px] text-slate-500">
+                                      {freeActive ? 'Rp 0 · Dikirim' : 'Tidak dikirim'}
+                                    </span>
+                                  </div>
+                                  <p className="font-medium text-slate-800 text-justify">
+                                    {structuredPlan.tidakBerbiaya.benahi}
+                                  </p>
+                                  <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
+                                    {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
+                                      <li key={kIdx}>{k}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+
+                                <div
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() =>
+                                    onUpdate(item.id, {
+                                      pilihanBiaya:
+                                        biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                                    })
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      onUpdate(item.id, {
+                                        pilihanBiaya:
+                                          biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                                      });
+                                    }
+                                  }}
+                                  className={`border-l-2 pl-2.5 pr-2 py-1 rounded-r-md transition-opacity cursor-pointer space-y-1 ${
+                                    costedActive
+                                      ? biayaMode === 'Berbiaya'
+                                        ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-200'
+                                        : 'border-brand-600 bg-brand-50/30'
+                                      : 'border-slate-200 opacity-45'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-brand-700">[BERBIAYA]</span>
+                                    <span className="font-mono text-[10.5px] text-brand-700">
+                                      {costedActive ? 'ARKAS/BOSP · Dikirim' : 'Tidak dikirim'}
+                                    </span>
+                                  </div>
+                                  <p className="font-medium text-slate-800 text-justify">
+                                    {structuredPlan.berbiaya.benahi}
+                                  </p>
+                                  <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
+                                    {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
+                                      <li key={aIdx}>
+                                        <span>{act.uraian}</span>
+                                        <span className="block font-mono text-[10.5px] text-brand-700 mt-0.5">
+                                          ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>
