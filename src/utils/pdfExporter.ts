@@ -74,8 +74,8 @@ function normalizeImageDataUrl(src?: string): Promise<{ dataUrl: string; format:
   });
 }
 
-function formatTablePageRange(start: number, end: number): string {
-  return end > start ? `${start}–${end}` : String(start);
+function formatTablePageRange(start: number, _end: number): string {
+  return String(start);
 }
 
 /**
@@ -837,13 +837,10 @@ export async function exportPbdVectorPdf({
     doc.setFont('times', 'bold');
     doc.text('Kepala Sekolah,', sigX, y + 5, { align: 'center' });
     doc.text(school.kepsek || '____________________________', sigX, y + 26, { align: 'center' });
-    const kepsekW = doc.getTextWidth(school.kepsek || '____________________________');
-    doc.setLineWidth(0.25);
-    doc.line(sigX - kepsekW / 2, y + 27, sigX + kepsekW / 2, y + 27);
     if (school.nipKepsek) {
       doc.setFont('courier', 'normal');
       doc.setFontSize(9.2);
-      doc.text(`NIP. ${school.nipKepsek}`, sigX, y + 31.5, { align: 'center' });
+      doc.text(`NIP ${school.nipKepsek}`, sigX, y + 31.5, { align: 'center' });
     }
 
     // Reserve Pages ii, iii, iv (Daftar Isi, Daftar Tabel, Daftar Gambar) — filled accurately at the end!
@@ -954,7 +951,7 @@ export async function exportPbdVectorPdf({
     );
     y += 2;
     y = drawJustifiedParagraph(
-      `Pada Tahun Anggaran ${tahun}, ${schoolName} dipimpin oleh Kepala Sekolah ${school.kepsek || '-'}${school.nipKepsek ? ` (NIP. ${school.nipKepsek})` : ''} bersama Ketua Komite Sekolah ${school.komite || '-'}.${bospConfig?.jumlahSiswa ? ` Sekolah melayani sebanyak ${bospConfig.jumlahSiswa.toLocaleString('id-ID')} peserta didik yang menjadi fokus utama peningkatan kualitas proses pembelajaran dan layanan dukungan pendidikan.` : ' Seluruh warga sekolah berkomitmen menciptakan lingkungan belajar yang aman, inklusif, kolaboratif, dan kondusif bagi tumbuh kembang peserta didik.'}`,
+      `Pada Tahun Anggaran ${tahun}, ${schoolName} dipimpin oleh Kepala Sekolah ${school.kepsek || '-'}${school.nipKepsek ? ` (NIP ${school.nipKepsek})` : ''} bersama Ketua Komite Sekolah ${school.komite || '-'}.${bospConfig?.jumlahSiswa ? ` Sekolah melayani sebanyak ${bospConfig.jumlahSiswa.toLocaleString('id-ID')} peserta didik yang menjadi fokus utama peningkatan kualitas proses pembelajaran dan layanan dukungan pendidikan.` : ' Seluruh warga sekolah berkomitmen menciptakan lingkungan belajar yang aman, inklusif, kolaboratif, dan kondusif bagi tumbuh kembang peserta didik.'}`,
       PORTRAIT.left,
       y,
       CONTENT_W_PORTRAIT,
@@ -977,9 +974,9 @@ export async function exportPbdVectorPdf({
         ['Kecamatan / Kabupaten', `Kec. ${kecName}, Kab. ${kabName}`],
         ['Provinsi', provName],
         ['Email Sekolah', school.email || '-'],
-        ['Kepala Sekolah', `${school.kepsek || '-'}${school.nipKepsek ? ` (NIP. ${school.nipKepsek})` : ''}`],
+        ['Kepala Sekolah', `${school.kepsek || '-'}${school.nipKepsek ? ` (NIP ${school.nipKepsek})` : ''}`],
         ['Ketua Komite Sekolah', school.komite || '-'],
-        ['Pengawas Sekolah', `${school.pengawas || '-'}${school.nipPengawas ? ` (NIP. ${school.nipPengawas})` : ''}`],
+        ['Pengawas Sekolah', `${school.pengawas || '-'}${school.nipPengawas ? ` (NIP ${school.nipPengawas})` : ''}`],
         ['Instansi Pembina', instansi],
         ['Tahun Anggaran Laporan', tahun],
       ],
@@ -1796,21 +1793,16 @@ export async function exportPbdVectorPdf({
     doc.setFont('times', 'bold');
     doc.text('Ketua Komite Sekolah', leftSigX, y + 5, { align: 'center' });
     doc.text(school.komite || '____________________________', leftSigX, y + 27, { align: 'center' });
-    const komiteW = doc.getTextWidth(school.komite || '____________________________');
-    doc.setLineWidth(0.25);
-    doc.line(leftSigX - komiteW / 2, y + 28, leftSigX + komiteW / 2, y + 28);
 
     doc.setFont('times', 'normal');
     doc.text(`${school.kab ? `${school.kab}, ` : ''}${tglCetak}`, rightSigX, y, { align: 'center' });
     doc.setFont('times', 'bold');
     doc.text('Kepala Sekolah', rightSigX, y + 5, { align: 'center' });
     doc.text(school.kepsek || '____________________________', rightSigX, y + 27, { align: 'center' });
-    const kW = doc.getTextWidth(school.kepsek || '____________________________');
-    doc.line(rightSigX - kW / 2, y + 28, rightSigX + kW / 2, y + 28);
     if (school.nipKepsek) {
       doc.setFont('courier', 'normal');
       doc.setFontSize(9.2);
-      doc.text(`NIP. ${school.nipKepsek}`, rightSigX, y + 32.5, { align: 'center' });
+      doc.text(`NIP ${school.nipKepsek}`, rightSigX, y + 32.5, { align: 'center' });
     }
 
     // Signature row 2: Pengawas Sekolah
@@ -1835,14 +1827,11 @@ export async function exportPbdVectorPdf({
     doc.setTextColor(...TEXT_DARK);
     const pengawasName = school.pengawas?.trim() || '______________________________';
     doc.text(pengawasName, midX, y + 36, { align: 'center' });
-    const pwW = doc.getTextWidth(pengawasName);
-    doc.setLineWidth(0.25);
-    doc.line(midX - pwW / 2, y + 37, midX + pwW / 2, y + 37);
     doc.setFont('courier', 'normal');
     doc.setFontSize(9.2);
     doc.setTextColor(...TEXT_BODY);
     doc.text(
-      `NIP. ${school.nipPengawas?.trim() || '___________________________'}`,
+      `NIP ${school.nipPengawas?.trim() || '___________________________'}`,
       midX,
       y + 41.5,
       { align: 'center' }

@@ -295,8 +295,7 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
   const benahiStartPage = 6;
   const benahiPageCount = benahiPages.length;
   const benahiEndPage = benahiStartPage + benahiPageCount - 1;
-  const benahiPageRangeLabel =
-    benahiPageCount > 1 ? `${benahiStartPage}–${benahiEndPage}` : String(benahiStartPage);
+  const benahiPageRangeLabel = String(benahiStartPage);
   const rkjmPage = String(benahiEndPage + 1);
   const rkjpPage = String(benahiEndPage + 2);
   const rktPage = String(benahiEndPage + 3);
@@ -840,12 +839,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                 </p>
                 <p className="font-semibold mt-0.5">Kepala Sekolah,</p>
                 <div className="h-[72px]" />
-                <p className="font-bold underline text-slate-900">
+                <p className="font-bold text-slate-900">
                   {school.kepsek || '____________________________'}
                 </p>
                 {school.nipKepsek && (
                   <p className="font-mono text-[11px] text-slate-700 mt-0.5">
-                    NIP. {school.nipKepsek}
+                    NIP {school.nipKepsek}
                   </p>
                 )}
               </div>
@@ -1068,7 +1067,7 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
             <p className="indent-8">
               Pada Tahun Anggaran {tahun}, {schoolName} dipimpin oleh Kepala Sekolah{' '}
               <strong>{school.kepsek || '-'}</strong>
-              {school.nipKepsek ? ` (NIP. ${school.nipKepsek})` : ''} bersama Ketua Komite Sekolah{' '}
+              {school.nipKepsek ? ` (NIP ${school.nipKepsek})` : ''} bersama Ketua Komite Sekolah{' '}
               <strong>{school.komite || '-'}</strong>.
               {bospConfig?.jumlahSiswa
                 ? ` Sekolah melayani sebanyak ${bospConfig.jumlahSiswa.toLocaleString('id-ID')} peserta didik yang menjadi fokus utama peningkatan kualitas proses pembelajaran dan layanan dukungan pendidikan.`
@@ -1098,9 +1097,9 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                     ['Kecamatan / Kabupaten', `Kec. ${kecName}, Kab. ${kabName}`],
                     ['Provinsi', provName],
                     ['Email Sekolah', school.email || '-'],
-                    ['Kepala Sekolah', `${school.kepsek || '-'}${school.nipKepsek ? ` (NIP. ${school.nipKepsek})` : ''}`],
+                    ['Kepala Sekolah', `${school.kepsek || '-'}${school.nipKepsek ? ` (NIP ${school.nipKepsek})` : ''}`],
                     ['Ketua Komite Sekolah', school.komite || '-'],
-                    ['Pengawas Sekolah', `${school.pengawas || '-'}${school.nipPengawas ? ` (NIP. ${school.nipPengawas})` : ''}`],
+                    ['Pengawas Sekolah', `${school.pengawas || '-'}${school.nipPengawas ? ` (NIP ${school.nipPengawas})` : ''}`],
                     ['Instansi Pembina', instansi],
                     ['Tahun Anggaran Laporan', tahun],
                   ].map(([k, v]) => (
@@ -2670,7 +2669,7 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                 <p>Mengetahui,</p>
                 <p className="font-semibold mt-0.5">Ketua Komite Sekolah</p>
                 <div className="h-[74px]" />
-                <p className="font-bold underline text-slate-900">
+                <p className="font-bold text-slate-900">
                   {school.komite || '____________________________'}
                 </p>
               </div>
@@ -2681,12 +2680,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                 </p>
                 <p className="font-semibold mt-0.5">Kepala Sekolah</p>
                 <div className="h-[74px]" />
-                <p className="font-bold underline text-slate-900">
+                <p className="font-bold text-slate-900">
                   {school.kepsek || '____________________________'}
                 </p>
                 {school.nipKepsek && (
                   <p className="font-mono text-[10.8px] text-slate-700 mt-0.5">
-                    NIP. {school.nipKepsek}
+                    NIP {school.nipKepsek}
                   </p>
                 )}
               </div>
@@ -2699,11 +2698,11 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
               </p>
               <p className="text-[11px] text-slate-600">Kabupaten {kabName}</p>
               <div className="h-[70px]" />
-              <p className="font-bold underline text-slate-900">
+              <p className="font-bold text-slate-900">
                 {school.pengawas?.trim() || '______________________________'}
               </p>
               <p className="font-mono text-[10.5px] text-slate-700 mt-0.5">
-                NIP. {school.nipPengawas?.trim() || '___________________________'}
+                NIP {school.nipPengawas?.trim() || '___________________________'}
               </p>
             </div>
           </div>
