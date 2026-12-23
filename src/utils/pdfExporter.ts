@@ -511,6 +511,24 @@ export async function exportPbdVectorPdf({
       return y + 3.2;
     };
 
+    const drawJustifiedLine = (lineText: string, lx: number, ly: number, targetWidth: number) => {
+      const trimmed = lineText.trim();
+      if (!trimmed) return;
+      if (!trimmed.includes(' ')) {
+        doc.text(trimmed, lx, ly);
+        return;
+      }
+      // jsPDF only justifies lines prior to the last element in a text call,
+      // so pass a trailing empty line to justify each wrapped non-final line.
+      const resplit = doc.splitTextToSize(trimmed, targetWidth) as string[];
+      const effectiveMaxWidth =
+        resplit.length > 1 ? Math.max(targetWidth, doc.getTextWidth(trimmed) + 0.05) : targetWidth;
+      doc.text([trimmed, ''], lx, ly, {
+        maxWidth: effectiveMaxWidth,
+        align: 'justify',
+      });
+    };
+
     const drawJustifiedParagraph = (
       text: string,
       x: number,
@@ -530,24 +548,29 @@ export async function exportPbdVectorPdf({
 
       // Split first line respecting firstLineIndent
       if (firstLineIndent > 0) {
-        const firstLineCandidates = doc.splitTextToSize(clean, maxWidth - firstLineIndent) as string[];
-        const firstLine = firstLineCandidates[0] || '';
-        const rest = clean.slice(firstLine.length).trim();
+        const firstLineWidth = maxWidth - firstLineIndent;
+        const firstLineCandidates = doc.splitTextToSize(clean, firstLineWidth) as string[];
+        const rawFirst = firstLineCandidates[0] || '';
+        const firstLine = rawFirst.trim();
+        const rest = clean.startsWith(rawFirst)
+          ? clean.slice(rawFirst.length).trim()
+          : firstLineCandidates.slice(1).join(' ').trim();
 
         if (!rest) {
           doc.text(firstLine, x + firstLineIndent, y);
           return y + lineHeight;
         }
-        // Justify first line manually across (maxWidth - firstLineIndent)
-        doc.text(firstLine, x + firstLineIndent, y, {
-          maxWidth: maxWidth - firstLineIndent,
-          align: 'justify',
-        });
+        drawJustifiedLine(firstLine, x + firstLineIndent, y, firstLineWidth);
+
         const nextLines = doc.splitTextToSize(rest, maxWidth) as string[];
         nextLines.forEach((ln, idx) => {
           const ly = y + (idx + 1) * lineHeight;
           const isLast = idx === nextLines.length - 1;
-          doc.text(ln, x, ly, isLast ? undefined : { maxWidth, align: 'justify' });
+          if (isLast) {
+            doc.text(ln.trim(), x, ly);
+          } else {
+            drawJustifiedLine(ln, x, ly, maxWidth);
+          }
         });
         return y + (nextLines.length + 1) * lineHeight;
       }
@@ -556,7 +579,11 @@ export async function exportPbdVectorPdf({
       lines.forEach((ln, idx) => {
         const ly = y + idx * lineHeight;
         const isLast = idx === lines.length - 1;
-        doc.text(ln, x, ly, isLast ? undefined : { maxWidth, align: 'justify' });
+        if (isLast) {
+          doc.text(ln.trim(), x, ly);
+        } else {
+          drawJustifiedLine(ln, x, ly, maxWidth);
+        }
       });
       return y + lines.length * lineHeight;
     };
