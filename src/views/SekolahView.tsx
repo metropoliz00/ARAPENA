@@ -232,7 +232,7 @@ export function SekolahView({
               type="text"
               value={form.alamat || ''}
               onChange={(e) => setForm({ ...form, alamat: e.target.value })}
-              placeholder="Contoh: Jl. Raya Remen No. 12, Desa Remen"
+              placeholder="Masukkan alamat sekolah"
               className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
             />
           </div>
@@ -245,7 +245,7 @@ export function SekolahView({
               type="email"
               value={form.email || ''}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="Contoh: sdnremen2@gmail.com"
+              placeholder="Masukkan email sekolah"
               className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
             />
           </div>
