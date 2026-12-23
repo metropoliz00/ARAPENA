@@ -61,6 +61,8 @@ export function SekolahView({
       kec: form.kec.trim(),
       kab: form.kab.trim(),
       prov: form.prov.trim(),
+      alamat: (form.alamat || '').trim(),
+      email: (form.email || '').trim(),
       kepsek: form.kepsek.trim(),
       nipKepsek: form.nipKepsek.trim(),
       komite: form.komite.trim(),
@@ -209,6 +211,47 @@ export function SekolahView({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Status Akreditasi
+            </label>
+            <select
+              value={form.akreditasi}
+              onChange={(e) => setForm({ ...form, akreditasi: e.target.value as 'A' | 'B' | 'C' })}
+              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+            >
+              <option value="A">A (Unggul)</option>
+              <option value="B">B (Baik)</option>
+              <option value="C">C (Cukup)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Alamat Sekolah
+            </label>
+            <input
+              type="text"
+              value={form.alamat || ''}
+              onChange={(e) => setForm({ ...form, alamat: e.target.value })}
+              placeholder="Contoh: Jl. Raya Remen No. 12, Desa Remen"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Email Sekolah
+            </label>
+            <input
+              type="email"
+              value={form.email || ''}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              placeholder="Contoh: sdnremen2@gmail.com"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Nama Kepala Sekolah
             </label>
             <input
@@ -250,6 +293,25 @@ export function SekolahView({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Peran Pengguna Aktif
+            </label>
+            <select
+              value={form.role}
+              onChange={(e) => {
+                const nextRole = e.target.value as UserRole;
+                setForm({ ...form, role: nextRole });
+                onRoleChange(nextRole);
+              }}
+              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+            >
+              <option value="Operator Sekolah">Operator Sekolah</option>
+              <option value="Kepala Sekolah">Kepala Sekolah</option>
+              <option value="Admin Dinas">Admin Dinas</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Nama Pengawas Sekolah
             </label>
             <input
@@ -272,40 +334,6 @@ export function SekolahView({
               placeholder="NIP Pengawas Sekolah"
               className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm font-mono outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Peran Pengguna Aktif
-            </label>
-            <select
-              value={form.role}
-              onChange={(e) => {
-                const nextRole = e.target.value as UserRole;
-                setForm({ ...form, role: nextRole });
-                onRoleChange(nextRole);
-              }}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
-            >
-              <option value="Operator Sekolah">Operator Sekolah</option>
-              <option value="Kepala Sekolah">Kepala Sekolah</option>
-              <option value="Admin Dinas">Admin Dinas</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Status Akreditasi
-            </label>
-            <select
-              value={form.akreditasi}
-              onChange={(e) => setForm({ ...form, akreditasi: e.target.value as 'A' | 'B' | 'C' })}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
-            >
-              <option value="A">A (Unggul)</option>
-              <option value="B">B (Baik)</option>
-              <option value="C">C (Cukup)</option>
-            </select>
           </div>
         </div>
 

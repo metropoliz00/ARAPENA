@@ -1087,7 +1087,7 @@ export default function App() {
   // Sinkronisasi URL, tab title, dan proteksi role saat halaman aktif berubah
   useEffect(() => {
     if (!loggedIn) {
-      document.title = 'Masuk — ARAPENA';
+      document.title = 'Masuk | ARAPENA';
       return;
     }
     const allowedPage = resolveAllowedPage(activePage, state.school.role);
@@ -1097,7 +1097,7 @@ export default function App() {
       return;
     }
     const meta = PAGE_META[allowedPage];
-    document.title = meta ? `${meta.title} — ARAPENA` : 'ARAPENA - Analisis Rapor Pendidikan';
+    document.title = meta ? `${meta.title} | ARAPENA` : 'Analisis Rapor Pendidikan | ARAPENA';
   }, [loggedIn, activePage, state.school.role]);
 
   // Dukungan tombol Back / Forward browser

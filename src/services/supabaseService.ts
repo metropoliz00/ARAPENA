@@ -327,58 +327,65 @@ export async function pushStateToSupabase(
       : fallbackPopulatedForActive?.tahun || tahunAktif;
     const progress = computeWorkspaceProgress(effectiveActiveWs);
 
-    const schoolRows = [
-      ...(activeNpsn && state.school.name.trim()
-        ? [
-            {
-              npsn: activeNpsn,
-              name: state.school.name.trim(),
-              kec: state.school.kec || '',
-              kab: state.school.kab || '',
-              prov: state.school.prov || '',
-              kepsek: state.school.kepsek || '',
-              nip_kepsek: state.school.nipKepsek || '',
-              komite: state.school.komite || '',
-              akreditasi: state.school.akreditasi || 'B',
-              alamat: state.school.alamat || '',
-              email: state.school.email || '',
-              logo: state.school.logo || null,
-              status:
-                (state.adminSchools || []).find((s) => s.npsn === activeNpsn)?.status || 'Aktif',
-              progress,
-              tahun_aktif: tahunAktif,
-              updated_at: now,
-            },
-          ]
-        : []),
-      ...(state.adminSchools || [])
-        .filter((s) => s.npsn && s.npsn !== activeNpsn)
-        .map((s) => ({
-          npsn: s.npsn,
-          name: s.name,
-          kec: s.kec || '',
-          kab: state.school.kab || '',
-          prov: state.school.prov || '',
-          kepsek: s.kepsek || '',
-          nip_kepsek: '',
-          komite: '',
-          akreditasi: s.akreditasi || 'B',
-          alamat: '',
-          email: '',
-          logo: null as string | null,
-          status: s.status || 'Aktif',
-          progress: s.progress || 0,
-          tahun_aktif: tahunAktif,
-          updated_at: now,
-        })),
-    ];
+    const activeSchoolRow =
+      activeNpsn && state.school.name.trim()
+        ? {
+            npsn: activeNpsn,
+            name: state.school.name.trim(),
+            kec: state.school.kec || '',
+            kab: state.school.kab || '',
+            prov: state.school.prov || '',
+            kepsek: state.school.kepsek || '',
+            nip_kepsek: state.school.nipKepsek || '',
+            komite: state.school.komite || '',
+            akreditasi: state.school.akreditasi || 'B',
+            alamat: state.school.alamat || '',
+            email: state.school.email || '',
+            logo: state.school.logo || null,
+            status:
+              (state.adminSchools || []).find((s) => s.npsn === activeNpsn)?.status || 'Aktif',
+            progress,
+            tahun_aktif: tahunAktif,
+            updated_at: now,
+          }
+        : null;
 
-    if (schoolRows.length > 0) {
+    if (activeSchoolRow) {
       const { error: schErr } = await client
         .from('arapena_schools')
-        .upsert(schoolRows, { onConflict: 'npsn' });
+        .upsert(activeSchoolRow, { onConflict: 'npsn' });
       if (schErr) throw schErr;
     }
+
+    // Perbarui metadata sekolah lain hanya saat Admin Dinas menyimpan agar alamat, email, logo, dan NIP sekolah lain tidak tertimpa kosong
+    const otherSchoolRows =
+      state.school.role === 'Admin Dinas'
+        ? (state.adminSchools || [])
+            .filter((s) => s.npsn && s.npsn !== activeNpsn)
+            .map((s) => ({
+              npsn: s.npsn,
+              name: s.name,
+              kec: s.kec || '',
+              kepsek: s.kepsek || '',
+              akreditasi: s.akreditasi || 'B',
+              status: s.status || 'Aktif',
+              progress: s.progress || 0,
+              tahun_aktif: tahunAktif,
+              updated_at: now,
+            }))
+        : [];
+
+    if (otherSchoolRows.length > 0) {
+      const { error: otherErr } = await client
+        .from('arapena_schools')
+        .upsert(otherSchoolRows, { onConflict: 'npsn' });
+      if (otherErr) throw otherErr;
+    }
+
+    const schoolRows = [
+      ...(activeSchoolRow ? [activeSchoolRow] : []),
+      ...otherSchoolRows,
+    ];
 
     const wsRows: Array<{
       npsn: string;
