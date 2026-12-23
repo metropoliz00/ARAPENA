@@ -450,18 +450,20 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Quick Archive Links (hidden on print) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 no-print">
         <button
           type="button"
           onClick={() => onNavigate('rkjm')}
-          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-5 transition-colors cursor-pointer group"
+          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-3.5 sm:p-5 transition-colors cursor-pointer group flex flex-col"
         >
-          <FileText className="w-5 h-5 text-brand-700 mb-2.5" />
-          <h3 className="text-sm font-bold text-slate-900">Dokumen RKJM 2025–2028</h3>
-          <p className="text-xs text-slate-500 mt-1">
+          <FileText className="w-5 h-5 text-brand-700 mb-2 sm:mb-2.5 shrink-0" />
+          <h3 className="text-[13px] sm:text-sm font-bold text-slate-900 leading-snug">
+            Dokumen RKJM 2025–2028
+          </h3>
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 leading-snug">
             {rkjm.length} program strategis jangka menengah
           </p>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 mt-3 group-hover:underline">
+          <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-brand-700 mt-auto pt-2.5 sm:pt-3 group-hover:underline">
             <span>Buka Modul</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </span>
@@ -470,14 +472,16 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         <button
           type="button"
           onClick={() => onNavigate('rkjp')}
-          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-5 transition-colors cursor-pointer group"
+          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-3.5 sm:p-5 transition-colors cursor-pointer group flex flex-col"
         >
-          <ClipboardList className="w-5 h-5 text-brand-700 mb-2.5" />
-          <h3 className="text-sm font-bold text-slate-900">Dokumen RKJP {tahun}</h3>
-          <p className="text-xs text-slate-500 mt-1">
+          <ClipboardList className="w-5 h-5 text-brand-700 mb-2 sm:mb-2.5 shrink-0" />
+          <h3 className="text-[13px] sm:text-sm font-bold text-slate-900 leading-snug">
+            Dokumen RKJP {tahun}
+          </h3>
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 leading-snug">
             {rkjp.length} prioritas rencana jangka pendek
           </p>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 mt-3 group-hover:underline">
+          <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-brand-700 mt-auto pt-2.5 sm:pt-3 group-hover:underline">
             <span>Buka Modul</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </span>
@@ -486,14 +490,16 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         <button
           type="button"
           onClick={() => onNavigate('rkt')}
-          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-5 transition-colors cursor-pointer group"
+          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-3.5 sm:p-5 transition-colors cursor-pointer group flex flex-col"
         >
-          <ListChecks className="w-5 h-5 text-brand-700 mb-2.5" />
-          <h3 className="text-sm font-bold text-slate-900">Dokumen RKT {tahun}</h3>
-          <p className="text-xs text-slate-500 mt-1">
+          <ListChecks className="w-5 h-5 text-brand-700 mb-2 sm:mb-2.5 shrink-0" />
+          <h3 className="text-[13px] sm:text-sm font-bold text-slate-900 leading-snug">
+            Dokumen RKT {tahun}
+          </h3>
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 leading-snug">
             {rkt.length} kegiatan operasional tahunan
           </p>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 mt-3 group-hover:underline">
+          <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-brand-700 mt-auto pt-2.5 sm:pt-3 group-hover:underline">
             <span>Buka Modul</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </span>
@@ -502,14 +508,16 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         <button
           type="button"
           onClick={() => onNavigate('arkas')}
-          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-5 transition-colors cursor-pointer group"
+          className="text-left bg-white border border-slate-200 hover:border-brand-400 rounded-xl p-3.5 sm:p-5 transition-colors cursor-pointer group flex flex-col"
         >
-          <FileSpreadsheet className="w-5 h-5 text-brand-700 mb-2.5" />
-          <h3 className="text-sm font-bold text-slate-900">Lembar Pengesahan ARKAS</h3>
-          <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
+          <FileSpreadsheet className="w-5 h-5 text-brand-700 mb-2 sm:mb-2.5 shrink-0" />
+          <h3 className="text-[13px] sm:text-sm font-bold text-slate-900 leading-snug">
+            Lembar Pengesahan ARKAS
+          </h3>
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 font-mono tabular-nums break-words">
             {formatRupiah(totalArkas)}
           </p>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 mt-3 group-hover:underline">
+          <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-brand-700 mt-auto pt-2.5 sm:pt-3 group-hover:underline">
             <span>Buka Modul</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </span>
