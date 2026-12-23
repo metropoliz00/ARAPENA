@@ -590,15 +590,22 @@ export default function App() {
     };
   }, [persistStateNow]);
 
-  // Sinkronisasi favicon browser web sesuai dengan logo aktif di sidebar masing-masing
+  // Sinkronisasi favicon browser web sesuai halaman login, peran Admin Dinas (logo kabupaten), atau logo sekolah
   useEffect(() => {
-    const activeLogo =
-      state.school.logo ||
-      state.adminSettings?.logoSidebar ||
-      state.adminSettings?.logoKabupaten ||
-      '/assets/aistudio/image_fcb86d55.png';
+    const isAdminOrLogin = !loggedIn || state.school.role === 'Admin Dinas';
+    const activeLogo = isAdminOrLogin
+      ? state.adminSettings?.logoKabupaten || state.adminSettings?.logoSidebar
+      : state.school.logo ||
+        state.adminSettings?.logoSidebar ||
+        state.adminSettings?.logoKabupaten;
     updateWebFavicon(activeLogo);
-  }, [state.school.logo, state.adminSettings?.logoSidebar, state.adminSettings?.logoKabupaten]);
+  }, [
+    loggedIn,
+    state.school.role,
+    state.school.logo,
+    state.adminSettings?.logoKabupaten,
+    state.adminSettings?.logoSidebar,
+  ]);
 
   // Cek koneksi latar belakang Supabase bila dikonfigurasi di env/kodingan
   useEffect(() => {

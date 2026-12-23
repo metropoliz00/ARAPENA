@@ -15,20 +15,30 @@ export function updateWebFavicon(logoUrl?: string): void {
   );
   existingIcons.forEach((el) => el.remove());
 
+  // Deteksi tipe MIME gambar secara akurat (SVG, PNG, JPEG, WebP)
+  const dataUrlMatch = targetUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);/);
+  let mimeType = 'image/png';
+  if (dataUrlMatch?.[1]) {
+    mimeType = dataUrlMatch[1].toLowerCase();
+  } else if (/\.svg(\?.*)?$/i.test(targetUrl)) {
+    mimeType = 'image/svg+xml';
+  } else if (/\.jpe?g(\?.*)?$/i.test(targetUrl)) {
+    mimeType = 'image/jpeg';
+  } else if (/\.webp(\?.*)?$/i.test(targetUrl)) {
+    mimeType = 'image/webp';
+  }
+
   // Buat link favicon utama
   const iconLink = document.createElement('link');
   iconLink.rel = 'icon';
-  if (targetUrl.startsWith('data:image/svg') || targetUrl.endsWith('.svg')) {
-    iconLink.type = 'image/svg+xml';
-  } else {
-    iconLink.type = 'image/png';
-  }
+  iconLink.type = mimeType;
   iconLink.href = targetUrl;
   document.head.appendChild(iconLink);
 
   // Shortcut icon untuk kompatibilitas desktop / browser lawas
   const shortcutLink = document.createElement('link');
   shortcutLink.rel = 'shortcut icon';
+  shortcutLink.type = mimeType;
   shortcutLink.href = targetUrl;
   document.head.appendChild(shortcutLink);
 
