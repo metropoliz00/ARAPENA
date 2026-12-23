@@ -184,10 +184,13 @@ export function Sidebar({
               <p className="text-xs font-semibold text-white truncate">
                 {displayName}
               </p>
-              <p className="text-[11px] text-brand-200/80 mt-0.5 font-mono tabular-nums">
-                {isAdmin
-                  ? 'Administrator Dinas'
-                  : `${school.role}${school.npsn ? ` · NPSN ${school.npsn}` : ''}`}
+              {!isAdmin && school.npsn && (
+                <p className="text-[11px] text-brand-200/80 mt-0.5 font-mono tabular-nums leading-snug">
+                  NPSN {school.npsn}
+                </p>
+              )}
+              <p className="text-[11px] text-brand-200/80 mt-0.5 leading-snug">
+                {isAdmin ? 'Administrator Dinas' : school.role}
               </p>
             </div>
           )}
