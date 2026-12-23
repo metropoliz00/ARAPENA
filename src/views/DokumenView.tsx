@@ -174,7 +174,7 @@ function estimateWrappedLines(text: string | undefined, charsPerLine: number): n
 }
 
 // Anggaran tinggi isi A4 Landscape (210mm - 25mm atas - 10mm bawah ≈ 661px, dikurangi cadangan footer & margin aman)
-const BENAHI_FIRST_PAGE_BUDGET_PX = 390;
+const BENAHI_FIRST_PAGE_BUDGET_PX = 330;
 const BENAHI_CONT_PAGE_BUDGET_PX = 490;
 
 export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps) {
@@ -1685,23 +1685,43 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                   }
                 />
                 {isFirstBenahiPage && (
-                  <p className="font-serif text-[10.8px] leading-relaxed text-justify text-slate-700">
-                    Menindaklanjuti hasil identifikasi dan refleksi akar masalah pada Bab III,{' '}
-                    {schoolName} menetapkan sebanyak{' '}
-                    <strong>{stats.benahi.total} program benahi</strong> yang diselaraskan dengan
-                    inspirasi kegiatan dan Standar Nasional Pendidikan (SNP). Dari keseluruhan
-                    program tersebut, <strong>{stats.benahi.tinggiCount} program</strong>{' '}
-                    berprioritas Tinggi, <strong>{stats.benahi.sedangCount} program</strong>{' '}
-                    berprioritas Sedang, dan <strong>{stats.benahi.rendahCount} program</strong>{' '}
-                    berprioritas Rendah. Berdasarkan status pelaksanaannya, terdapat{' '}
-                    {stats.benahi.direncanakanCount} program berstatus Direncanakan,{' '}
-                    {stats.benahi.berjalanCount} berstatus Berjalan, dan{' '}
-                    {stats.benahi.selesaiCount} berstatus Selesai. Rincian lengkap tersaji pada
-                    Tabel 4.1
-                    {benahiPageCount > 1
-                      ? ` (halaman ${benahiStartPage}–${benahiEndPage}).`
-                      : '.'}
-                  </p>
+                  <div className="font-serif text-[10px] leading-[1.52] text-justify text-slate-700 space-y-1.5">
+                    <p className="indent-7">
+                      Menindaklanjuti hasil identifikasi capaian dan refleksi akar masalah pada Bab
+                      III, <strong>{schoolName}</strong> merumuskan sebanyak{' '}
+                      <strong>{stats.benahi.total} rekomendasi program benahi</strong> yang
+                      diarahkan secara langsung untuk memperbaiki indikator prioritas Rapor
+                      Pendidikan. Seluruh program disusun dengan memadukan akar masalah utama,
+                      kegiatan benahi strategis, serta inspirasi kegiatan terpilih yang selaras
+                      dengan Standar Nasional Pendidikan (SNP)
+                      {stats.benahi.snpCoverageCount > 0
+                        ? ` (${stats.benahi.snpCoverageCount} standar: ${formatListId(stats.benahi.snpCoverageNames)}).`
+                        : '.'}
+                    </p>
+                    <p className="indent-7">
+                      Berdasarkan tingkat urgensi pembenahan, terdapat{' '}
+                      <strong>
+                        {stats.benahi.tinggiCount} program ({stats.benahi.tinggiPct})
+                      </strong>{' '}
+                      berprioritas Tinggi,{' '}
+                      <strong>
+                        {stats.benahi.sedangCount} program ({stats.benahi.sedangPct})
+                      </strong>{' '}
+                      berprioritas Sedang, dan{' '}
+                      <strong>
+                        {stats.benahi.rendahCount} program ({stats.benahi.rendahPct})
+                      </strong>{' '}
+                      berprioritas Rendah. Ditinjau dari progres pelaksanaan, tercatat{' '}
+                      <strong>{stats.benahi.direncanakanCount} program</strong> berstatus
+                      Direncanakan, <strong>{stats.benahi.berjalanCount} program</strong> berstatus
+                      Berjalan, dan <strong>{stats.benahi.selesaiCount} program</strong> berstatus
+                      Selesai. Matriks lengkap pada Tabel 4.1
+                      {benahiPageCount > 1
+                        ? ` (halaman ${benahiStartPage}–${benahiEndPage})`
+                        : ''}{' '}
+                      menjadi dasar penyusunan peta jalan jangka menengah pada Bab V (RKJM).
+                    </p>
+                  </div>
                 )}
                 <p className="font-serif text-[10.8px] font-bold text-slate-900 text-center pt-1 print-table-caption">
                   {isFirstBenahiPage
@@ -1833,17 +1853,30 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
               title="Rencana Kerja Jangka Menengah (RKJM 2025–2028)"
               subtitle={`${orderedRkjm.length} Program Strategis`}
             />
-            <p className="font-serif text-[10.8px] leading-relaxed text-justify text-slate-700">
-              Rencana Kerja Jangka Menengah (RKJM) periode 2025–2028 menerjemahkan seluruh program
-              benahi ke dalam peta jalan empat tahunan yang bertahap dan realistis. Dari{' '}
-              <strong>{stats.rkjm.total} program strategis</strong> yang direncanakan, sebanyak{' '}
-              <strong>{stats.rkjm.count25} program</strong> dijadwalkan pada tahun 2025,{' '}
-              <strong>{stats.rkjm.count26} program</strong> pada tahun 2026,{' '}
-              <strong>{stats.rkjm.count27} program</strong> pada tahun 2027, dan{' '}
-              <strong>{stats.rkjm.count28} program</strong> pada tahun 2028. Pentahapan ini menjaga
-              kesinambungan peningkatan mutu sekaligus memastikan beban kerja dan kapasitas
-              pembiayaan sekolah tetap seimbang setiap tahun.
-            </p>
+            <div className="font-serif text-[10px] leading-[1.52] text-justify text-slate-700 space-y-1.5">
+              <p className="indent-7">
+                Rencana Kerja Jangka Menengah (RKJM) periode 2025–2028 merupakan penjabaran peta
+                jalan empat tahunan dari seluruh program benahi yang telah ditetapkan pada Bab IV.
+                Dokumen ini disusun secara bertahap dan realistis agar peningkatan mutu pembelajaran
+                dan tata kelola di <strong>{schoolName}</strong> dapat berjalan berkesinambungan
+                sesuai ketersediaan sumber daya manusia, sarana prasarana, serta kapasitas
+                pembiayaan satuan pendidikan.
+              </p>
+              <p className="indent-7">
+                Dari <strong>{stats.rkjm.total} program strategis</strong> yang direncanakan,
+                sebanyak <strong>{stats.rkjm.count25} program</strong> dijadwalkan pada tahun 2025
+                (rata-rata target <strong>{stats.rkjm.avgTarget25}</strong>),{' '}
+                <strong>{stats.rkjm.count26} program</strong> pada tahun 2026 (rata-rata target{' '}
+                <strong>{stats.rkjm.avgTarget26}</strong>),{' '}
+                <strong>{stats.rkjm.count27} program</strong> pada tahun 2027 (rata-rata target{' '}
+                <strong>{stats.rkjm.avgTarget27}</strong>), dan{' '}
+                <strong>{stats.rkjm.count28} program</strong> pada tahun 2028 (rata-rata target{' '}
+                <strong>{stats.rkjm.avgTarget28}</strong>). Kolom Penjelasan Implementasi merinci
+                langkah operasional sekaligus membedakan kegiatan non-biaya dan kegiatan berbiaya,
+                sedangkan kolom Target (%) menjadi tolok ukur ketercapaian tahunan yang selanjutnya
+                diturunkan ke dalam RKJP pada Bab VI.
+              </p>
+            </div>
             <p className="font-serif text-[10.8px] font-bold text-slate-900 text-center pt-1 print-table-caption">
               Tabel 5.1 Rencana Kerja Jangka Menengah (RKJM 2025–2028)
             </p>
@@ -1996,15 +2029,31 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
               title={`Rencana Kerja Jangka Pendek (RKJP ${tahun})`}
               subtitle={`${orderedRkjp.length} Kegiatan Prioritas`}
             />
-            <p className="font-serif text-[10.8px] leading-relaxed text-justify text-slate-700">
-              Rencana Kerja Jangka Pendek (RKJP) Tahun {tahun} merupakan penajaman prioritas
-              pelaksanaan dari RKJM ke dalam daftar kegiatan konkret yang siap dilaksanakan selama
-              satu tahun pelajaran. Dari total <strong>{stats.rkjp.total} kegiatan</strong>,
-              sebanyak <strong>{stats.rkjp.berbiayaCount} kegiatan</strong> memerlukan dukungan
-              pembiayaan (Berbiaya), sedangkan{' '}
-              <strong>{stats.rkjp.nonBiayaCount} kegiatan</strong> dapat dijalankan melalui
-              optimalisasi kolaborasi dan sumber daya internal tanpa biaya tambahan (Tidak Berbiaya).
-            </p>
+            <div className="font-serif text-[10px] leading-[1.52] text-justify text-slate-700 space-y-1.5">
+              <p className="indent-7">
+                Rencana Kerja Jangka Pendek (RKJP) Tahun {tahun} merupakan penajaman prioritas
+                tahunan dari RKJM 2025–2028 ke dalam daftar kegiatan konkret yang siap dilaksanakan
+                selama satu tahun pelajaran. Penyusunan RKJP bertujuan memastikan keterkaitan yang
+                utuh antara indikator prioritas, akar masalah, kegiatan benahi, serta rincian
+                implementasi di tingkat sekolah sebelum dituangkan ke dalam rencana operasional dan
+                penganggaran.
+              </p>
+              <p className="indent-7">
+                Dari total <strong>{stats.rkjp.total} kegiatan prioritas</strong>, tercatat{' '}
+                <strong>
+                  {stats.rkjp.berbiayaCount} kegiatan ({stats.rkjp.berbiayaPct})
+                </strong>{' '}
+                berkategori <strong>Berbiaya</strong> karena memerlukan dukungan pengadaan barang,
+                jasa, atau fasilitas pembelajaran yang akan dipetakan ke kode ARKAS, sedangkan{' '}
+                <strong>
+                  {stats.rkjp.nonBiayaCount} kegiatan ({stats.rkjp.nonBiayaPct})
+                </strong>{' '}
+                berkategori <strong>Tidak Berbiaya</strong> karena dapat dijalankan melalui
+                penguatan komunitas belajar internal, supervisi, refleksi guru, dan kolaborasi warga
+                sekolah tanpa tambahan anggaran. Rincian pada Tabel 6.1 menjadi acuan langsung bagi
+                penyusunan RKT pada Bab VII.
+              </p>
+            </div>
             <p className="font-serif text-[10.8px] font-bold text-slate-900 text-center pt-1 print-table-caption">
               Tabel 6.1 Rencana Kerja Jangka Pendek (RKJP {tahun})
             </p>
@@ -2101,17 +2150,37 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
               title={`Rencana Kerja Tahunan (RKT ${tahun})`}
               subtitle={`${orderedRkt.length} Kegiatan Operasional`}
             />
-            <p className="font-serif text-[10.8px] leading-relaxed text-justify text-slate-700">
-              Rencana Kerja Tahunan (RKT) Tahun {tahun} memadukan seluruh kegiatan prioritas dengan
-              identitas indikator Rapor Pendidikan, akar masalah, standar nasional pendidikan, serta
-              padanan kode kegiatan ARKAS. Tercatat <strong>{stats.rkt.total} kegiatan</strong>{' '}
-              yang terdiri atas <strong>{stats.rkt.berbiayaCount} kegiatan berbiaya</strong> (yang
-              dipetakan ke {stats.rkt.uniqueArkasCodes} kode kegiatan ARKAS) dan{' '}
-              <strong>{stats.rkt.nonBiayaCount} kegiatan Non-ARKAS</strong>.
-              {stats.rkt.snpCoverageCount > 0
-                ? ` Kegiatan tersebut mencakup ${stats.rkt.snpCoverageCount} Standar Nasional Pendidikan, yakni ${formatListId(stats.rkt.snpCoverageNames)}.`
-                : ''}
-            </p>
+            <div className="font-serif text-[10px] leading-[1.52] text-justify text-slate-700 space-y-1.5">
+              <p className="indent-7">
+                Rencana Kerja Tahunan (RKT) Tahun Anggaran {tahun} merupakan dokumen operasional
+                resmi berformat 14 kolom yang mengintegrasikan data Rapor Pendidikan (kode, nama
+                indikator, skor, capaian, dan perubahan dari tahun sebelumnya), akar masalah, sumber
+                data pendukung lain
+                {stats.rkt.sumberDataNames.length > 0
+                  ? ` seperti ${formatListId(stats.rkt.sumberDataNames)}`
+                  : ''}
+                , kegiatan benahi, penjelasan implementasi, kebutuhan biaya, hingga pemetaan Standar
+                Nasional Pendidikan (SNP) dan kode kegiatan ARKAS.
+              </p>
+              <p className="indent-7">
+                Secara keseluruhan, RKT {tahun} memuat <strong>{stats.rkt.total} kegiatan</strong>{' '}
+                operasional yang terdiri atas{' '}
+                <strong>
+                  {stats.rkt.berbiayaCount} kegiatan berbiaya ({stats.rkt.berbiayaPct})
+                </strong>{' '}
+                yang dipetakan ke dalam <strong>{stats.rkt.uniqueArkasCodes} kode kegiatan</strong>{' '}
+                ARKAS dan{' '}
+                <strong>
+                  {stats.rkt.nonBiayaCount} kegiatan Non-ARKAS ({stats.rkt.nonBiayaPct})
+                </strong>{' '}
+                yang dilaksanakan secara mandiri tanpa biaya.
+                {stats.rkt.snpCoverageCount > 0
+                  ? ` Seluruh kegiatan tersebut mencakup ${stats.rkt.snpCoverageCount} Standar Nasional Pendidikan, yakni ${formatListId(stats.rkt.snpCoverageNames)}.`
+                  : ''}{' '}
+                Seluruh kegiatan berbiaya pada Tabel 7.1 selanjutnya dirinci menjadi rencana
+                belanja anggaran pada Bab VIII (ARKAS/BOSP).
+              </p>
+            </div>
             <p className="font-serif text-[10.8px] font-bold text-slate-900 text-center pt-1 print-table-caption">
               Tabel 7.1 Rencana Kerja Tahunan (RKT {tahun})
             </p>

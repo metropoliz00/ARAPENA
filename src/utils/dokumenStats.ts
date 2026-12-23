@@ -1,6 +1,6 @@
 import type { AppState, IndicatorItem, JenisBelanja, StandarNasionalKode } from '../types/arapena';
 import { STANDAR_NASIONAL_LIST } from '../data/dictionaries';
-import { resolveStandarKode } from './excelUtils';
+import { detectStandarFromText, resolveStandarKode } from './excelUtils';
 
 export interface DokumenStats {
   indicators: {
@@ -24,9 +24,14 @@ export interface DokumenStats {
     tinggiCount: number;
     sedangCount: number;
     rendahCount: number;
+    tinggiPct: string;
+    sedangPct: string;
+    rendahPct: string;
     direncanakanCount: number;
     berjalanCount: number;
     selesaiCount: number;
+    snpCoverageCount: number;
+    snpCoverageNames: string[];
   };
   rkjm: {
     total: number;
@@ -34,19 +39,28 @@ export interface DokumenStats {
     count26: number;
     count27: number;
     count28: number;
+    avgTarget25: string;
+    avgTarget26: string;
+    avgTarget27: string;
+    avgTarget28: string;
   };
   rkjp: {
     total: number;
     berbiayaCount: number;
     nonBiayaCount: number;
+    berbiayaPct: string;
+    nonBiayaPct: string;
   };
   rkt: {
     total: number;
     berbiayaCount: number;
     nonBiayaCount: number;
+    berbiayaPct: string;
+    nonBiayaPct: string;
     uniqueArkasCodes: number;
     snpCoverageCount: number;
     snpCoverageNames: string[];
+    sumberDataNames: string[];
   };
   arkas: {
     totalRows: number;
@@ -126,16 +140,50 @@ export function buildDokumenStats(state: AppState): DokumenStats {
     })
     .slice(0, 3);
 
+  const benahiSnpSet = new Set<string>();
+  benahi.forEach((b) => {
+    const std =
+      b.standarKode ||
+      detectStandarFromText(`${b.selectedInspirasi || b.inspirasi} ${b.program} ${b.indikator}`);
+    if (std) benahiSnpSet.add(std);
+  });
+  const benahiSnpNames = Array.from(benahiSnpSet)
+    .sort()
+    .map((kode) => {
+      const found = STANDAR_NASIONAL_LIST.find((s) => s.kode === kode);
+      return found ? `Standar ${found.singkat}` : `SNP ${kode}`;
+    });
+
+  const avgPct = (vals: number[]) => {
+    if (!vals.length) return '-';
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    return `${avg.toLocaleString('id-ID', {
+      minimumFractionDigits: avg % 1 === 0 ? 0 : 1,
+      maximumFractionDigits: 1,
+    })}%`;
+  };
+
   const rkjpList = rkjp || [];
   const rkjpBerbiaya = rkjpList.filter((r) => r.biaya === 'Ya').length;
+  const rkjpNonBiaya = Math.max(0, rkjpList.length - rkjpBerbiaya);
   const rktBerbiaya = rkt.filter((r) => r.biaya === 'Ya').length;
+  const rktNonBiaya = Math.max(0, rkt.length - rktBerbiaya);
   const uniqueArkasCodes = new Set(
     rkt.filter((r) => r.biaya === 'Ya' && r.kodeArkas?.trim()).map((r) => r.kodeArkas.trim())
   ).size;
 
   const snpSet = new Set<string>();
+  const sumberDataSet = new Set<string>();
   rkt.forEach((r) => {
     if (r.standarKode) snpSet.add(r.standarKode);
+    const rawSd = (r.sumberData ?? '').replace(/\bANBK\b/gi, 'TKA').trim();
+    if (rawSd && rawSd !== '-') {
+      rawSd
+        .split(/[,;\n]+/)
+        .map((p) => p.trim())
+        .filter((p) => p && p !== '-')
+        .forEach((p) => sumberDataSet.add(p));
+    }
   });
   const snpCoverageNames = Array.from(snpSet)
     .sort()
@@ -143,6 +191,7 @@ export function buildDokumenStats(state: AppState): DokumenStats {
       const found = STANDAR_NASIONAL_LIST.find((s) => s.kode === kode);
       return found ? `Standar ${found.singkat}` : `SNP ${kode}`;
     });
+  const sumberDataNames = Array.from(sumberDataSet).slice(0, 5);
 
   const jenisOrder: JenisBelanja[] = ['Jasa', 'Modal', 'Pegawai'];
   const jenisTotals = new Map<JenisBelanja, { count: number; total: number }>();
@@ -249,9 +298,23 @@ export function buildDokumenStats(state: AppState): DokumenStats {
       tinggiCount: benahi.filter((b) => b.prioritas === 'Tinggi').length,
       sedangCount: benahi.filter((b) => b.prioritas === 'Sedang').length,
       rendahCount: benahi.filter((b) => b.prioritas === 'Rendah').length,
+      tinggiPct: formatPctId(
+        benahi.filter((b) => b.prioritas === 'Tinggi').length,
+        benahi.length
+      ),
+      sedangPct: formatPctId(
+        benahi.filter((b) => b.prioritas === 'Sedang').length,
+        benahi.length
+      ),
+      rendahPct: formatPctId(
+        benahi.filter((b) => b.prioritas === 'Rendah').length,
+        benahi.length
+      ),
       direncanakanCount: benahi.filter((b) => b.status === 'Direncanakan').length,
       berjalanCount: benahi.filter((b) => b.status === 'Berjalan').length,
       selesaiCount: benahi.filter((b) => b.status === 'Selesai').length,
+      snpCoverageCount: benahiSnpSet.size,
+      snpCoverageNames: benahiSnpNames,
     },
     rkjm: {
       total: rkjm.length,
@@ -259,19 +322,28 @@ export function buildDokumenStats(state: AppState): DokumenStats {
       count26: rkjm.filter((r) => r.y26).length,
       count27: rkjm.filter((r) => r.y27).length,
       count28: rkjm.filter((r) => r.y28).length,
+      avgTarget25: avgPct(rkjm.filter((r) => r.y25).map((r) => Number(r.p25) || 0)),
+      avgTarget26: avgPct(rkjm.filter((r) => r.y26).map((r) => Number(r.p26) || 0)),
+      avgTarget27: avgPct(rkjm.filter((r) => r.y27).map((r) => Number(r.p27) || 0)),
+      avgTarget28: avgPct(rkjm.filter((r) => r.y28).map((r) => Number(r.p28) || 0)),
     },
     rkjp: {
       total: rkjpList.length,
       berbiayaCount: rkjpBerbiaya,
-      nonBiayaCount: Math.max(0, rkjpList.length - rkjpBerbiaya),
+      nonBiayaCount: rkjpNonBiaya,
+      berbiayaPct: formatPctId(rkjpBerbiaya, rkjpList.length),
+      nonBiayaPct: formatPctId(rkjpNonBiaya, rkjpList.length),
     },
     rkt: {
       total: rkt.length,
       berbiayaCount: rktBerbiaya,
-      nonBiayaCount: Math.max(0, rkt.length - rktBerbiaya),
+      nonBiayaCount: rktNonBiaya,
+      berbiayaPct: formatPctId(rktBerbiaya, rkt.length),
+      nonBiayaPct: formatPctId(rktNonBiaya, rkt.length),
       uniqueArkasCodes,
       snpCoverageCount: snpSet.size,
       snpCoverageNames,
+      sumberDataNames,
     },
     arkas: {
       totalRows: arkas.length,

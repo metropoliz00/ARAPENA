@@ -1333,13 +1333,23 @@ export async function exportPbdVectorPdf({
       `${orderedBenahi.length} Program Benahi`
     );
     ly = drawJustifiedParagraph(
-      `Menindaklanjuti hasil identifikasi dan refleksi akar masalah pada Bab III, ${schoolName} menetapkan sebanyak ${stats.benahi.total} program benahi yang diselaraskan dengan inspirasi kegiatan dan Standar Nasional Pendidikan (SNP). Dari keseluruhan program tersebut, ${stats.benahi.tinggiCount} program berprioritas Tinggi, ${stats.benahi.sedangCount} program berprioritas Sedang, dan ${stats.benahi.rendahCount} program berprioritas Rendah. Berdasarkan status pelaksanaannya, terdapat ${stats.benahi.direncanakanCount} program berstatus Direncanakan, ${stats.benahi.berjalanCount} berstatus Berjalan, dan ${stats.benahi.selesaiCount} berstatus Selesai. Rincian lengkap tersaji pada Tabel 4.1.`,
+      `Menindaklanjuti hasil identifikasi capaian dan refleksi akar masalah pada Bab III, ${schoolName} merumuskan sebanyak ${stats.benahi.total} rekomendasi program benahi yang diarahkan secara langsung untuk memperbaiki indikator prioritas Rapor Pendidikan. Seluruh program disusun dengan memadukan akar masalah utama, kegiatan benahi strategis, serta inspirasi kegiatan terpilih yang selaras dengan Standar Nasional Pendidikan (SNP)${stats.benahi.snpCoverageCount > 0 ? ` (${stats.benahi.snpCoverageCount} standar: ${formatListId(stats.benahi.snpCoverageNames)})` : ''}.`,
       LANDSCAPE.left,
       ly,
       CONTENT_W_LANDSCAPE,
-      8.8,
-      4.0,
-      0
+      8.5,
+      3.8,
+      7
+    );
+    ly += 1.2;
+    ly = drawJustifiedParagraph(
+      `Berdasarkan tingkat urgensi pembenahan, terdapat ${stats.benahi.tinggiCount} program (${stats.benahi.tinggiPct}) berprioritas Tinggi, ${stats.benahi.sedangCount} program (${stats.benahi.sedangPct}) berprioritas Sedang, dan ${stats.benahi.rendahCount} program (${stats.benahi.rendahPct}) berprioritas Rendah. Ditinjau dari progres pelaksanaan, tercatat ${stats.benahi.direncanakanCount} program berstatus Direncanakan, ${stats.benahi.berjalanCount} program berstatus Berjalan, dan ${stats.benahi.selesaiCount} program berstatus Selesai. Matriks lengkap pada Tabel 4.1 menjadi dasar penyusunan peta jalan jangka menengah pada Bab V (RKJM).`,
+      LANDSCAPE.left,
+      ly,
+      CONTENT_W_LANDSCAPE,
+      8.5,
+      3.8,
+      7
     );
     ly += 2;
     ly = drawTableCaption('Tabel 4.1 Rekomendasi Program Benahi', ly, 'landscape');
@@ -1421,13 +1431,23 @@ export async function exportPbdVectorPdf({
       `${orderedRkjm.length} Program Strategis`
     );
     ly = drawJustifiedParagraph(
-      `Rencana Kerja Jangka Menengah (RKJM) periode 2025–2028 menerjemahkan seluruh program benahi ke dalam peta jalan empat tahunan yang bertahap dan realistis. Dari ${stats.rkjm.total} program strategis yang direncanakan, sebanyak ${stats.rkjm.count25} program dijadwalkan pada tahun 2025, ${stats.rkjm.count26} program pada tahun 2026, ${stats.rkjm.count27} program pada tahun 2027, dan ${stats.rkjm.count28} program pada tahun 2028.`,
+      `Rencana Kerja Jangka Menengah (RKJM) periode 2025–2028 merupakan penjabaran peta jalan empat tahunan dari seluruh program benahi yang telah ditetapkan pada Bab IV. Dokumen ini disusun secara bertahap dan realistis agar peningkatan mutu pembelajaran dan tata kelola di ${schoolName} dapat berjalan berkesinambungan sesuai ketersediaan sumber daya manusia, sarana prasarana, serta kapasitas pembiayaan satuan pendidikan.`,
       LANDSCAPE.left,
       ly,
       CONTENT_W_LANDSCAPE,
-      8.8,
-      4.0,
-      0
+      8.5,
+      3.8,
+      7
+    );
+    ly += 1.2;
+    ly = drawJustifiedParagraph(
+      `Dari ${stats.rkjm.total} program strategis yang direncanakan, sebanyak ${stats.rkjm.count25} program dijadwalkan pada tahun 2025 (rata-rata target ${stats.rkjm.avgTarget25}), ${stats.rkjm.count26} program pada tahun 2026 (rata-rata target ${stats.rkjm.avgTarget26}), ${stats.rkjm.count27} program pada tahun 2027 (rata-rata target ${stats.rkjm.avgTarget27}), dan ${stats.rkjm.count28} program pada tahun 2028 (rata-rata target ${stats.rkjm.avgTarget28}). Kolom Penjelasan Implementasi merinci langkah operasional sekaligus membedakan kegiatan non-biaya dan kegiatan berbiaya, sedangkan kolom Target (%) menjadi tolok ukur ketercapaian tahunan yang selanjutnya diturunkan ke dalam RKJP pada Bab VI.`,
+      LANDSCAPE.left,
+      ly,
+      CONTENT_W_LANDSCAPE,
+      8.5,
+      3.8,
+      7
     );
     ly += 2;
     ly = drawTableCaption('Tabel 5.1 Rencana Kerja Jangka Menengah (RKJM 2025–2028)', ly, 'landscape');
@@ -1498,13 +1518,23 @@ export async function exportPbdVectorPdf({
       `${orderedRkjp.length} Kegiatan Prioritas`
     );
     ly = drawJustifiedParagraph(
-      `Rencana Kerja Jangka Pendek (RKJP) Tahun ${tahun} menyajikan pemetaan ${stats.rkjp.total} kegiatan prioritas dari RKJM beserta identifikasi kebutuhan pembiayaannya (berbiaya maupun non-biaya) sebagai dasar penyusunan RKT dan ARKAS.`,
+      `Rencana Kerja Jangka Pendek (RKJP) Tahun ${tahun} merupakan penajaman prioritas tahunan dari RKJM 2025–2028 ke dalam daftar kegiatan konkret yang siap dilaksanakan selama satu tahun pelajaran. Penyusunan RKJP bertujuan memastikan keterkaitan yang utuh antara indikator prioritas, akar masalah, kegiatan benahi, serta rincian implementasi di tingkat sekolah sebelum dituangkan ke dalam rencana operasional dan penganggaran.`,
       LANDSCAPE.left,
       ly,
       CONTENT_W_LANDSCAPE,
-      8.8,
-      4.0,
-      0
+      8.5,
+      3.8,
+      7
+    );
+    ly += 1.2;
+    ly = drawJustifiedParagraph(
+      `Dari total ${stats.rkjp.total} kegiatan prioritas, tercatat ${stats.rkjp.berbiayaCount} kegiatan (${stats.rkjp.berbiayaPct}) berkategori Berbiaya karena memerlukan dukungan pengadaan barang, jasa, atau fasilitas pembelajaran yang akan dipetakan ke kode ARKAS, sedangkan ${stats.rkjp.nonBiayaCount} kegiatan (${stats.rkjp.nonBiayaPct}) berkategori Tidak Berbiaya karena dapat dijalankan melalui penguatan komunitas belajar internal, supervisi, refleksi guru, dan kolaborasi warga sekolah tanpa tambahan anggaran. Rincian pada Tabel 6.1 menjadi acuan langsung bagi penyusunan RKT pada Bab VII.`,
+      LANDSCAPE.left,
+      ly,
+      CONTENT_W_LANDSCAPE,
+      8.5,
+      3.8,
+      7
     );
     ly += 2;
     ly = drawTableCaption(`Tabel 6.1 Rencana Kerja Jangka Pendek (RKJP ${tahun})`, ly, 'landscape');
@@ -1543,13 +1573,23 @@ export async function exportPbdVectorPdf({
       `${orderedRkt.length} Kegiatan Operasional`
     );
     ly = drawJustifiedParagraph(
-      `Rencana Kerja Tahunan (RKT) Tahun Anggaran ${tahun} merinci ${stats.rkt.total} kegiatan operasional sekolah yang terdiri atas ${stats.rkt.berbiayaCount} kegiatan berbiaya (dipetakan ke ${stats.rkt.uniqueArkasCodes} kode kegiatan ARKAS) dan ${stats.rkt.nonBiayaCount} kegiatan Non-ARKAS.${stats.rkt.snpCoverageCount > 0 ? ` Kegiatan tersebut mencakup ${stats.rkt.snpCoverageCount} Standar Nasional Pendidikan, yakni ${formatListId(stats.rkt.snpCoverageNames)}.` : ''}`,
+      `Rencana Kerja Tahunan (RKT) Tahun Anggaran ${tahun} merupakan dokumen operasional resmi berformat 14 kolom yang mengintegrasikan data Rapor Pendidikan (kode, nama indikator, skor, capaian, dan perubahan dari tahun sebelumnya), akar masalah, sumber data pendukung lain${stats.rkt.sumberDataNames.length > 0 ? ` seperti ${formatListId(stats.rkt.sumberDataNames)}` : ''}, kegiatan benahi, penjelasan implementasi, kebutuhan biaya, hingga pemetaan Standar Nasional Pendidikan (SNP) dan kode kegiatan ARKAS.`,
       LANDSCAPE.left,
       ly,
       CONTENT_W_LANDSCAPE,
-      8.8,
-      4.0,
-      0
+      8.5,
+      3.8,
+      7
+    );
+    ly += 1.2;
+    ly = drawJustifiedParagraph(
+      `Secara keseluruhan, RKT ${tahun} memuat ${stats.rkt.total} kegiatan operasional yang terdiri atas ${stats.rkt.berbiayaCount} kegiatan berbiaya (${stats.rkt.berbiayaPct}) yang dipetakan ke dalam ${stats.rkt.uniqueArkasCodes} kode kegiatan ARKAS dan ${stats.rkt.nonBiayaCount} kegiatan Non-ARKAS (${stats.rkt.nonBiayaPct}) yang dilaksanakan secara mandiri tanpa biaya.${stats.rkt.snpCoverageCount > 0 ? ` Seluruh kegiatan tersebut mencakup ${stats.rkt.snpCoverageCount} Standar Nasional Pendidikan, yakni ${formatListId(stats.rkt.snpCoverageNames)}.` : ''} Seluruh kegiatan berbiaya pada Tabel 7.1 selanjutnya dirinci menjadi rencana belanja anggaran pada Bab VIII (ARKAS/BOSP).`,
+      LANDSCAPE.left,
+      ly,
+      CONTENT_W_LANDSCAPE,
+      8.5,
+      3.8,
+      7
     );
     ly += 2;
     ly = drawTableCaption(`Tabel 7.1 Rencana Kerja Tahunan (RKT ${tahun})`, ly, 'landscape');
