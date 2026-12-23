@@ -600,6 +600,7 @@ CREATE TABLE IF NOT EXISTS public.arapena_settings (
   instansi TEXT NOT NULL DEFAULT 'Dinas Pendidikan',
   pengumuman TEXT NOT NULL DEFAULT '',
   logo_kabupaten TEXT DEFAULT NULL,
+  logo_sidebar TEXT DEFAULT NULL,
   kamus_barang JSONB DEFAULT NULL,
   kamus_arkas JSONB DEFAULT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -643,6 +644,7 @@ ALTER TABLE public.arapena_workspaces ADD COLUMN IF NOT EXISTS rkjp JSONB NOT NU
 ALTER TABLE public.arapena_workspaces ADD COLUMN IF NOT EXISTS bosp_config JSONB DEFAULT NULL;
 
 ALTER TABLE public.arapena_settings ADD COLUMN IF NOT EXISTS logo_kabupaten TEXT DEFAULT NULL;
+ALTER TABLE public.arapena_settings ADD COLUMN IF NOT EXISTS logo_sidebar TEXT DEFAULT NULL;
 ALTER TABLE public.arapena_settings ADD COLUMN IF NOT EXISTS kamus_barang JSONB DEFAULT NULL;
 ALTER TABLE public.arapena_settings ADD COLUMN IF NOT EXISTS kamus_arkas JSONB DEFAULT NULL;
 

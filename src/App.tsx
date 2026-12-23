@@ -39,11 +39,13 @@ import {
   deleteYearWorkspaceFromSupabase,
   listSupabaseSchools,
   listSupabaseUsers,
+  loadAdminSettingsFromSupabase,
   loadReferensiFromSupabase,
   loadSupabaseConfig,
   pullStateFromSupabase,
   pushStateToSupabase,
   registerSchoolAndUserInSupabase,
+  saveAdminSettingsToSupabase,
   saveReferensiToSupabase,
   saveSupabaseConfig,
   saveSupabaseUser,
@@ -616,6 +618,25 @@ export default function App() {
           void listSupabaseUsers(activeCfg).then((u) => {
             if (u.length) setState((prev) => ({ ...prev, users: u }));
           });
+          void loadAdminSettingsFromSupabase(activeCfg).then((setRes) => {
+            if (setRes.ok && setRes.settings) {
+              setState((prev) => {
+                const updated: AppState = {
+                  ...prev,
+                  adminSettings: {
+                    ...prev.adminSettings,
+                    ...setRes.settings,
+                  },
+                };
+                try {
+                  localStorage.setItem(STATE_KEY, JSON.stringify(updated));
+                } catch {
+                  // Ignore storage quota errors
+                }
+                return updated;
+              });
+            }
+          });
           void loadReferensiFromSupabase(activeCfg).then((refRes) => {
             if (refRes.barangItems && refRes.barangItems.length > 0) {
               setCustomKamusBarang(refRes.barangItems);
@@ -646,7 +667,7 @@ export default function App() {
       isFirstRender.current = false;
       return;
     }
-    if (!sbConfig.autoSync || !sbConnected || !sbConfig.url || !sbConfig.anonKey) {
+    if (!loggedIn || !sbConfig.autoSync || !sbConnected || !sbConfig.url || !sbConfig.anonKey) {
       return;
     }
     if (autoSyncTimer.current) {
@@ -659,7 +680,7 @@ export default function App() {
     return () => {
       if (autoSyncTimer.current) window.clearTimeout(autoSyncTimer.current);
     };
-  }, [state, sbConfig, sbConnected]);
+  }, [state, sbConfig, sbConnected, loggedIn]);
 
   const updateState = useCallback((updater: (prev: AppState) => AppState) => {
     setState((prev) => withUpdatedProgress(updater(prev)));
@@ -2526,7 +2547,7 @@ export default function App() {
     navigateToPage('dashboard');
   };
 
-  const handleSaveAdminSettings = (next: AdminSettings) => {
+  const handleSaveAdminSettings = async (next: AdminSettings) => {
     const nextState =
       next.tahun !== state.adminSettings.tahun
         ? {
@@ -2534,7 +2555,42 @@ export default function App() {
             adminSettings: next,
           }
         : { ...state, adminSettings: next };
-    void handleSaveMenuToDatabase('Pengaturan Sistem', nextState);
+    const computedState = withUpdatedProgress(nextState);
+    setState(computedState);
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(computedState));
+    } catch {
+      // Ignore quota errors
+    }
+
+    if (sbConfig.url && sbConfig.anonKey) {
+      setSavingDb(true);
+      try {
+        const res = await saveAdminSettingsToSupabase(next, sbConfig);
+        if (res.ok) {
+          setSbConnected(true);
+          notify(res.message, res.schemaOutdated ? 'info' : 'success');
+        } else {
+          notify(
+            `Gagal menyimpan Pengaturan Sistem ke database Supabase (${res.message}). Data saat ini hanya tersimpan di perangkat lokal.`,
+            'error'
+          );
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : 'Terjadi kesalahan koneksi.';
+        notify(
+          `Gagal menyimpan Pengaturan Sistem ke database Supabase (${errMsg}). Data saat ini hanya tersimpan di perangkat lokal.`,
+          'error'
+        );
+      } finally {
+        setSavingDb(false);
+      }
+    } else {
+      notify(
+        'Pengaturan tersimpan lokal. Koneksi Supabase belum dikonfigurasi.',
+        'error'
+      );
+    }
   };
 
   const handleChangeTahun = (nextTahun: string) => {
@@ -2823,7 +2879,7 @@ export default function App() {
           onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
         />
         <LoginScreen
-          schoolLogo={state.adminSettings.logoKabupaten}
+          schoolLogo={state.adminSettings.logoKabupaten || state.adminSettings.logoSidebar}
           schoolName={state.adminSettings.instansi || 'Dinas Pendidikan'}
           onLogin={handleLogin}
           onRegister={handleRegister}

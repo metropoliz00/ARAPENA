@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   AdminSchool,
+  AdminSettings,
   AppState,
   AppUserAccount,
   KamusArkasItem,
@@ -463,18 +464,13 @@ export async function pushStateToSupabase(
       }
     }
 
-    const { error: setErr } = await client.from('arapena_settings').upsert(
-      {
-        id: 'global',
-        tahun: tahunAktif,
-        instansi: state.adminSettings?.instansi || 'Dinas Pendidikan',
-        pengumuman: state.adminSettings?.pengumuman || '',
-        logo_kabupaten: state.adminSettings?.logoKabupaten || null,
-        updated_at: now,
-      },
-      { onConflict: 'id' }
-    );
-    if (setErr) throw setErr;
+    // Hanya Admin Dinas yang memperbarui pengaturan global agar sinkronisasi sekolah tidak menimpa logo kabupaten
+    if (state.school.role === 'Admin Dinas' && state.adminSettings) {
+      const setRes = await upsertAdminSettingsRecord(client, state.adminSettings, config, now);
+      if (!setRes.ok) {
+        throw new Error(setRes.message);
+      }
+    }
 
     // Catat log sinkronisasi (opsional, jangan gagalkan sinkronisasi bila tabel log belum ada)
     void client.from('arapena_sync_logs').insert({
@@ -530,16 +526,22 @@ export async function pullStateFromSupabase(
       return { ok: true, message: 'Data berhasil dimuat dari database.', state: merged };
     }
 
-    const [schoolsRes, workspacesRes, settingsRes, usersRes, yearBackupsRes] = await Promise.all([
-      client.from('arapena_schools').select('*').order('name', { ascending: true }),
-      client.from('arapena_workspaces').select('*'),
-      client.from('arapena_settings').select('*').eq('id', 'global').maybeSingle(),
-      client.from('arapena_users_safe').select('*').order('created_at', { ascending: true }),
-      client
-        .from('arapena_backup')
-        .select('id, npsn, tahun, payload, updated_at')
-        .like('id', `${YEAR_WS_BACKUP_PREFIX}%`),
-    ]);
+    const [schoolsRes, workspacesRes, settingsRes, settingsBackupRes, usersRes, yearBackupsRes] =
+      await Promise.all([
+        client.from('arapena_schools').select('*').order('name', { ascending: true }),
+        client.from('arapena_workspaces').select('*'),
+        client.from('arapena_settings').select('*').eq('id', 'global').maybeSingle(),
+        client
+          .from('arapena_backup')
+          .select('payload, updated_at')
+          .eq('id', ADMIN_SETTINGS_BACKUP_ID)
+          .maybeSingle(),
+        client.from('arapena_users_safe').select('*').order('created_at', { ascending: true }),
+        client
+          .from('arapena_backup')
+          .select('id, npsn, tahun, payload, updated_at')
+          .like('id', `${YEAR_WS_BACKUP_PREFIX}%`),
+      ]);
 
     if (schoolsRes.error) throw schoolsRes.error;
     if (workspacesRes.error) throw workspacesRes.error;
@@ -738,18 +740,14 @@ export async function pullStateFromSupabase(
       adminSchools,
       schoolDataMap,
       users,
-      adminSettings: settingsRes.data
-        ? {
-            tahun: settingsRes.data.tahun || '2026',
-            instansi: settingsRes.data.instansi || 'Dinas Pendidikan',
-            pengumuman: settingsRes.data.pengumuman || '',
-            logoKabupaten:
-              typeof settingsRes.data.logo_kabupaten === 'string' &&
-              settingsRes.data.logo_kabupaten
-                ? settingsRes.data.logo_kabupaten
-                : undefined,
-          }
-        : currentState.adminSettings,
+      adminSettings:
+        mergeAdminSettingsRows(
+          settingsRes.data as Record<string, unknown> | null,
+          !settingsBackupRes.error
+            ? (settingsBackupRes.data as { payload?: Record<string, unknown> | null; updated_at?: string | null } | null)
+            : null,
+          currentState.adminSettings
+        ) || currentState.adminSettings,
       lastUpdated: new Date().toISOString(),
     };
 
@@ -1232,8 +1230,229 @@ export async function listSupabaseBackups(config: SupabaseConfig): Promise<
   }
 }
 
+const ADMIN_SETTINGS_BACKUP_ID = 'admin_settings_global';
 const REF_BARANG_BACKUP_ID = 'ref_kamus_barang_global';
 const REF_ARKAS_BACKUP_ID = 'ref_kamus_arkas_global';
+
+function parseIsoTime(val: unknown): number {
+  if (typeof val !== 'string' || !val) return 0;
+  const ms = Date.parse(val);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function cleanOptionalLogo(val: unknown): string | undefined {
+  return typeof val === 'string' && val.trim().length > 0 ? val : undefined;
+}
+
+function mergeAdminSettingsRows(
+  settingsRow: Record<string, unknown> | null | undefined,
+  backupRow: { payload?: Record<string, unknown> | null; updated_at?: string | null } | null | undefined,
+  fallback?: AdminSettings
+): AdminSettings | undefined {
+  const backupPayload =
+    backupRow?.payload && typeof backupRow.payload === 'object' ? backupRow.payload : null;
+  if (!settingsRow && !backupPayload) return fallback;
+
+  const settingsTime = parseIsoTime(settingsRow?.updated_at);
+  const backupTime = parseIsoTime(backupRow?.updated_at || backupPayload?.updatedAt);
+  const backupIsNewer = Boolean(backupPayload && (!settingsRow || backupTime > settingsTime));
+
+  const pickLogo = (
+    sqlCol: 'logo_kabupaten' | 'logo_sidebar',
+    backupKey: 'logoKabupaten' | 'logoSidebar'
+  ): string | undefined => {
+    const hasSqlCol = Boolean(settingsRow && Object.prototype.hasOwnProperty.call(settingsRow, sqlCol));
+    const hasBackupKey = Boolean(
+      backupPayload && Object.prototype.hasOwnProperty.call(backupPayload, backupKey)
+    );
+    if (hasSqlCol && hasBackupKey) {
+      if (backupIsNewer) return cleanOptionalLogo(backupPayload![backupKey]);
+      return cleanOptionalLogo(settingsRow![sqlCol]) ?? cleanOptionalLogo(backupPayload![backupKey]);
+    }
+    if (hasSqlCol) {
+      return cleanOptionalLogo(settingsRow![sqlCol]);
+    }
+    if (hasBackupKey) {
+      return cleanOptionalLogo(backupPayload![backupKey]);
+    }
+    return undefined;
+  };
+
+  const tahunRaw = backupIsNewer
+    ? backupPayload?.tahun ?? settingsRow?.tahun
+    : settingsRow?.tahun ?? backupPayload?.tahun;
+  const instansiRaw = backupIsNewer
+    ? backupPayload?.instansi ?? settingsRow?.instansi
+    : settingsRow?.instansi ?? backupPayload?.instansi;
+  const pengumumanRaw = backupIsNewer
+    ? backupPayload?.pengumuman ?? settingsRow?.pengumuman
+    : settingsRow?.pengumuman ?? backupPayload?.pengumuman;
+
+  return {
+    tahun: typeof tahunRaw === 'string' && tahunRaw.trim() ? tahunRaw.trim() : fallback?.tahun || '2026',
+    instansi:
+      typeof instansiRaw === 'string' ? instansiRaw : fallback?.instansi || 'Dinas Pendidikan',
+    pengumuman: typeof pengumumanRaw === 'string' ? pengumumanRaw : fallback?.pengumuman || '',
+    logoKabupaten: pickLogo('logo_kabupaten', 'logoKabupaten'),
+    logoSidebar: pickLogo('logo_sidebar', 'logoSidebar'),
+  };
+}
+
+async function upsertAdminSettingsRecord(
+  client: SupabaseClient,
+  settings: AdminSettings,
+  config: SupabaseConfig,
+  now: string
+): Promise<{ ok: boolean; message: string; schemaOutdated?: boolean }> {
+  const cleanTahun = (settings.tahun || '2026').trim() || '2026';
+  const cleanInstansi = (settings.instansi || 'Dinas Pendidikan').trim() || 'Dinas Pendidikan';
+  const cleanPengumuman = settings.pengumuman || '';
+  const logoKabupaten = cleanOptionalLogo(settings.logoKabupaten) || null;
+  const logoSidebar = cleanOptionalLogo(settings.logoSidebar) || null;
+
+  let schemaOutdated = false;
+  let sqlSaved = false;
+  let lastSqlErr: unknown = null;
+
+  if (config.mode === 'normalized') {
+    const attempts: Array<Record<string, unknown>> = [
+      {
+        id: 'global',
+        tahun: cleanTahun,
+        instansi: cleanInstansi,
+        pengumuman: cleanPengumuman,
+        logo_kabupaten: logoKabupaten,
+        logo_sidebar: logoSidebar,
+        updated_at: now,
+      },
+      {
+        id: 'global',
+        tahun: cleanTahun,
+        instansi: cleanInstansi,
+        pengumuman: cleanPengumuman,
+        logo_kabupaten: logoKabupaten,
+        updated_at: now,
+      },
+      {
+        id: 'global',
+        tahun: cleanTahun,
+        instansi: cleanInstansi,
+        pengumuman: cleanPengumuman,
+        updated_at: now,
+      },
+    ];
+
+    for (let i = 0; i < attempts.length; i++) {
+      const { error } = await client
+        .from('arapena_settings')
+        .upsert(attempts[i], { onConflict: 'id' });
+      if (!error) {
+        sqlSaved = true;
+        if (i > 0) schemaOutdated = true;
+        break;
+      }
+      lastSqlErr = error;
+      if (!isMissingSchemaColumnError(error)) {
+        break;
+      }
+      schemaOutdated = true;
+    }
+  }
+
+  // Cadangan terpadu di arapena_backup agar logo tetap tersimpan meski kolom SQL belum dimigrasi atau mode backup aktif
+  let backupSaved = false;
+  let backupErr: unknown = null;
+  try {
+    const { error } = await client.from('arapena_backup').upsert(
+      {
+        id: ADMIN_SETTINGS_BACKUP_ID,
+        npsn: '',
+        school_name: cleanInstansi,
+        tahun: cleanTahun,
+        payload: {
+          tahun: cleanTahun,
+          instansi: cleanInstansi,
+          pengumuman: cleanPengumuman,
+          logoKabupaten,
+          logoSidebar,
+          updatedAt: now,
+        },
+        updated_at: now,
+      },
+      { onConflict: 'id' }
+    );
+    if (!error) {
+      backupSaved = true;
+    } else if (!isMissingTableError(error)) {
+      backupErr = error;
+    }
+  } catch (err) {
+    if (!isMissingTableError(err)) backupErr = err;
+  }
+
+  if (sqlSaved || backupSaved) {
+    return {
+      ok: true,
+      schemaOutdated,
+      message: schemaOutdated
+        ? 'Pengaturan & logo tersimpan di database (cadangan aktif). Jalankan pembaruan SQL untuk melengkapi kolom logo di tabel arapena_settings.'
+        : 'Pengaturan Sistem & logo berhasil disimpan ke database.',
+    };
+  }
+
+  return {
+    ok: false,
+    schemaOutdated,
+    message: formatSupabaseError(lastSqlErr || backupErr || 'Gagal menyimpan pengaturan sistem.'),
+  };
+}
+
+export async function saveAdminSettingsToSupabase(
+  settings: AdminSettings,
+  config: SupabaseConfig
+): Promise<{ ok: boolean; message: string; timestamp?: string; schemaOutdated?: boolean }> {
+  const client = getSupabaseClient(config);
+  if (!client) {
+    return { ok: false, message: 'Konfigurasi Supabase belum lengkap.' };
+  }
+  const now = new Date().toISOString();
+  try {
+    const res = await upsertAdminSettingsRecord(client, settings, config, now);
+    return { ...res, timestamp: res.ok ? now : undefined };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
+export async function loadAdminSettingsFromSupabase(
+  config: SupabaseConfig
+): Promise<{ ok: boolean; settings?: AdminSettings }> {
+  const client = getSupabaseClient(config);
+  if (!client) return { ok: false };
+
+  try {
+    const [settingsRes, backupRes] = await Promise.all([
+      config.mode === 'normalized'
+        ? client.from('arapena_settings').select('*').eq('id', 'global').maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      client
+        .from('arapena_backup')
+        .select('payload, updated_at')
+        .eq('id', ADMIN_SETTINGS_BACKUP_ID)
+        .maybeSingle(),
+    ]);
+
+    const merged = mergeAdminSettingsRows(
+      !settingsRes.error ? (settingsRes.data as Record<string, unknown> | null) : null,
+      !backupRes.error
+        ? (backupRes.data as { payload?: Record<string, unknown> | null; updated_at?: string | null } | null)
+        : null
+    );
+    return { ok: Boolean(merged), settings: merged };
+  } catch {
+    return { ok: false };
+  }
+}
 
 function isMissingSchemaColumnError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String((err as { message?: string })?.message || err || '');
