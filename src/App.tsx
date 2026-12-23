@@ -3163,7 +3163,7 @@ export default function App() {
         </main>
 
         <footer className="no-print border-t border-slate-200 bg-white/80 px-3 sm:px-4 pt-3.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:py-3.5 text-center text-xs text-slate-500">
-          Arpena | <span className="font-medium text-slate-600">® Dev by Meyga</span>
+          Arapena | <span className="font-medium text-slate-600">® Dev by Meyga</span>
         </footer>
       </div>
 

@@ -385,7 +385,7 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
           </form>
         )}
         <div className="mt-5 pt-3.5 border-t border-slate-100 text-center text-[11px] text-slate-400">
-          Arpena | <span className="font-medium text-slate-500">® Dev by Meyga</span>
+          Arapena | <span className="font-medium text-slate-500">® Dev by Meyga</span>
         </div>
         </div>
       </div>
