@@ -348,11 +348,11 @@ export function RktView({
                         </td>
                         <td className="px-3 py-3 border-r border-slate-100">
                           <EditableFormattedCell
-                            value={(r.sumberData || 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA')}
-                            placeholder="Dapodik, Hasil TKA"
+                            value={(r.sumberData ?? 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA')}
+                            placeholder="Klik untuk mengisi (mis. Dapodik, Hasil TKA, Supervisi)"
                             align="justify"
                             textClassName="text-xs leading-relaxed text-slate-600"
-                            onSave={(next) => onUpdate(r.id, { sumberData: next })}
+                            onSave={(next) => onUpdate(r.id, { sumberData: next.trim() })}
                           />
                         </td>
                         <td className="px-3 py-3 border-r border-slate-100">
@@ -590,6 +590,18 @@ export function RktView({
                           align="left"
                           textClassName="text-slate-600"
                           onSave={(next) => onUpdate(r.id, { akar: next })}
+                        />
+                      </div>
+                      <div className="border-t border-slate-200/70 pt-2">
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          Sumber Data Lain
+                        </div>
+                        <EditableFormattedCell
+                          value={(r.sumberData ?? 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA')}
+                          placeholder="Klik untuk mengisi (mis. Dapodik, Hasil TKA, Supervisi)"
+                          align="left"
+                          textClassName="text-slate-600"
+                          onSave={(next) => onUpdate(r.id, { sumberData: next.trim() })}
                         />
                       </div>
                       <div className="border-t border-slate-200/70 pt-2">
@@ -859,7 +871,7 @@ export function RktView({
                   </td>
                   <td className="border border-slate-900 p-1 text-justify break-words">{r.akar}</td>
                   <td className="border border-slate-900 p-1 text-justify break-words">
-                    {(r.sumberData || 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA')}
+                    {(r.sumberData ?? 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA').trim() || '-'}
                   </td>
                   <td className="border border-slate-900 p-1 text-justify break-words">
                     {r.kegiatan.replace(/^\[(TIDAK BERBIAYA|BERBIAYA)\]\s*/i, '').trim()}

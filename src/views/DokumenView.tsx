@@ -2117,80 +2117,96 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
             </p>
             <div className="border border-slate-300 rounded-md overflow-hidden print-table-wrap">
               <table className="w-full table-fixed text-[7.5px] leading-snug border-collapse">
+                <colgroup>
+                  <col className="w-[2.3%]" />
+                  <col className="w-[3.5%]" />
+                  <col className="w-[18.5%]" />
+                  <col className="w-[4.2%]" />
+                  <col className="w-[4.3%]" />
+                  <col className="w-[4.5%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[5.5%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[3.7%]" />
+                  <col className="w-[5%]" />
+                  <col className="w-[5.2%]" />
+                  <col className="w-[7.3%]" />
+                </colgroup>
                 <thead className="bg-slate-100 border-b border-slate-300">
                   <tr>
                     <th
                       rowSpan={2}
-                      className="w-[2.5%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       No
                     </th>
                     <th
                       colSpan={5}
-                      className="w-[28%] p-1 text-center font-bold border-r border-b border-slate-300"
+                      className="p-1 text-center font-bold border-r border-b border-slate-300"
                     >
                       Identifikasi (Prioritas Perbaikan Layanan)
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[13.5%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       Akar Masalah
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[6.5%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       Sumber Data Lain
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[12.5%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       Kegiatan Benahi
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[15%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       Penjelasan Implementasi
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[4%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       Biaya?
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[5%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       Nama SNP
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[5.5%] p-1 text-center font-bold border-r border-slate-300"
+                      className="p-1 text-center font-bold border-r border-slate-300"
                     >
                       Kode ARKAS
                     </th>
-                    <th rowSpan={2} className="w-[7.5%] p-1 text-center font-bold">
+                    <th rowSpan={2} className="p-1 text-center font-bold">
                       Kegiatan ARKAS / Non ARKAS
                     </th>
                   </tr>
                   <tr className="bg-slate-200/70">
-                    <th className="w-[4%] p-1 text-center font-semibold border-r border-slate-300">
+                    <th className="p-1 text-center font-semibold border-r border-slate-300">
                       Kode
                     </th>
-                    <th className="w-[9.5%] p-1 text-center font-semibold border-r border-slate-300">
+                    <th className="p-1 text-center font-semibold border-r border-slate-300">
                       Nama Indikator
                     </th>
-                    <th className="w-[5%] p-1 text-center font-semibold border-r border-slate-300">
+                    <th className="p-1 text-center font-semibold border-r border-slate-300">
                       Skor {tahun}
                     </th>
-                    <th className="w-[4.5%] p-1 text-center font-semibold border-r border-slate-300">
+                    <th className="p-1 text-center font-semibold border-r border-slate-300">
                       Capaian
                     </th>
-                    <th className="w-[5%] p-1 text-center font-semibold border-r border-slate-300">
+                    <th className="p-1 text-center font-semibold border-r border-slate-300">
                       Perubahan
                     </th>
                   </tr>
@@ -2205,8 +2221,12 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                         <td className="p-1 text-center font-mono font-semibold text-brand-700 break-words border-r border-slate-200">
                           {r.kodeIndikator || '-'}
                         </td>
-                        <td className="p-1 text-justify font-medium break-words border-r border-slate-200">
-                          {r.namaIndikator || r.identifikasi}
+                        <td className="p-1 font-medium border-r border-slate-200">
+                          <FormattedCellText
+                            text={r.namaIndikator || r.identifikasi}
+                            align="justify"
+                            className="text-[7.5px] leading-snug font-medium text-slate-900"
+                          />
                         </td>
                         <td className="p-1 text-center font-mono tabular-nums border-r border-slate-200">
                           {r.skorCapaian || '-'}
@@ -2217,11 +2237,16 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                         <td className="p-1 text-center font-mono tabular-nums border-r border-slate-200">
                           {r.perubahanSkor || '-'}
                         </td>
-                        <td className="p-1 text-justify break-words border-r border-slate-200">
-                          {r.akar || '-'}
+                        <td className="p-1 border-r border-slate-200">
+                          <FormattedCellText
+                            text={r.akar}
+                            placeholder="-"
+                            align="justify"
+                            className="text-[7.5px] leading-snug text-slate-700"
+                          />
                         </td>
                         <td className="p-1 text-justify break-words border-r border-slate-200">
-                          {(r.sumberData || 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA')}
+                          {(r.sumberData ?? 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA').trim() || '-'}
                         </td>
                         <td className="p-1 text-justify break-words border-r border-slate-200">
                           {stripBiayaTag(r.kegiatan)}

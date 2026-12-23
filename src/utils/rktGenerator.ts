@@ -328,7 +328,7 @@ export function expandRktItemToConcreteRows(
         capaian: item.capaian,
         perubahanSkor: item.perubahanSkor,
         akar: item.akar,
-        sumberData: (item.sumberData || 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA'),
+        sumberData: (item.sumberData ?? 'Dapodik, Hasil TKA').replace(/\bANBK\b/gi, 'TKA'),
         kegiatan: d.kegiatan,
         penjelasan: d.penjelasan,
         biaya: d.biaya,

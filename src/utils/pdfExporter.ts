@@ -6,7 +6,7 @@ import { buildDokumenStats, formatListId } from './dokumenStats';
 import { detectStandarFromText, formatRupiah } from './excelUtils';
 import { parseIndicatorCode, sortRowsHierarchically } from './hierarchyUtils';
 import { enrichRktItemWithIndicators } from './rktGenerator';
-import { resolveSelectedInspirasi } from '../components/FormattedCellText';
+import { parseStructuredText, resolveSelectedInspirasi } from '../components/FormattedCellText';
 import { splitPenjelasanSteps, stripBiayaTag } from '../views/RkjmView';
 
 export interface ExportPbdPdfOptions {
@@ -43,6 +43,31 @@ function fmtCellList(raw: string | undefined | null, fallback = '-'): string {
     .map((p) => p.trim())
     .filter(Boolean)
     .join('\n');
+}
+
+function fmtHierarchyCell(raw: string | undefined | null, fallback = '-'): string {
+  const s = String(raw || '').replace(/\u00a0/g, ' ').replace(/\r/g, '').trim();
+  if (!s) return fallback;
+  const parsed = parseStructuredText(s);
+  if (parsed.kind === 'hierarchy') {
+    return parsed.items
+      .map((node) => {
+        const label = node.code ? `${node.code} ${node.text}`.trim() : node.text.trim();
+        if (node.level >= 2) return `    - ${label}`;
+        if (node.level === 1) return `  - ${label}`;
+        return label;
+      })
+      .join('\n');
+  }
+  if (parsed.kind === 'numbered') {
+    return parsed.items
+      .map((item) => (item.num ? `${item.num}. ${item.text}` : item.text))
+      .join('\n');
+  }
+  if (parsed.kind === 'bulleted') {
+    return parsed.items.map((item) => `- ${item}`).join('\n');
+  }
+  return fmtCellList(s, fallback);
 }
 
 function normalizeImageDataUrl(src?: string): Promise<{ dataUrl: string; format: 'PNG' | 'JPEG' } | null> {
@@ -1560,11 +1585,11 @@ export async function exportPbdVectorPdf({
         ? orderedRkt.map((r, i) => [
             String(i + 1),
             cleanText(r.kodeIndikator),
-            cleanText(r.namaIndikator || r.identifikasi),
+            fmtHierarchyCell(r.namaIndikator || r.identifikasi),
             cleanText(r.skorCapaian),
             cleanText(r.capaian),
             cleanText(r.perubahanSkor),
-            fmtCellList(r.akar),
+            fmtHierarchyCell(r.akar),
             cleanText(r.sumberData),
             fmtCellList(r.kegiatan),
             fmtCellList(r.penjelasan),
@@ -1575,20 +1600,20 @@ export async function exportPbdVectorPdf({
           ])
         : [[{ content: 'Belum ada data RKT.', colSpan: 14, styles: { halign: 'center', textColor: TEXT_MUTED } }]],
       columnStyles: {
-        0: { cellWidth: 7, halign: 'center' },
-        1: { cellWidth: 11, halign: 'center' },
-        2: { cellWidth: 26 },
-        3: { cellWidth: 13.5, halign: 'center' },
-        4: { cellWidth: 12.5, halign: 'center' },
-        5: { cellWidth: 13.5, halign: 'center' },
-        6: { cellWidth: 36 },
-        7: { cellWidth: 17, halign: 'center' },
-        8: { cellWidth: 34 },
-        9: { cellWidth: 42 },
-        10: { cellWidth: 11, halign: 'center' },
-        11: { cellWidth: 15, halign: 'center' },
-        12: { cellWidth: 16.5, halign: 'center' },
-        13: { cellWidth: 22 },
+        0: { cellWidth: 6.5, halign: 'center' },
+        1: { cellWidth: 9.5, halign: 'center' },
+        2: { cellWidth: 51 },
+        3: { cellWidth: 11.5, halign: 'center' },
+        4: { cellWidth: 12, halign: 'center' },
+        5: { cellWidth: 12.5, halign: 'center' },
+        6: { cellWidth: 30.5 },
+        7: { cellWidth: 15.5, halign: 'center' },
+        8: { cellWidth: 33 },
+        9: { cellWidth: 36 },
+        10: { cellWidth: 10.5, halign: 'center' },
+        11: { cellWidth: 14, halign: 'center' },
+        12: { cellWidth: 14.5, halign: 'center' },
+        13: { cellWidth: 20 },
       },
       styles: { fontSize: 6.1, cellPadding: 1.2 },
     });
