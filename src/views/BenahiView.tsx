@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -276,6 +276,705 @@ function getBiayaShortLabel(mode?: BenahiBiayaMode): string {
   return 'Semua skema';
 }
 
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = () => setIsDesktop(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return isDesktop;
+}
+
+interface BenahiRowComponentProps {
+  item: BenahiItem;
+  idx: number;
+  skor: number | undefined;
+  satuan: string;
+  statusLabel: string;
+  effectivePrioritas: PrioritasLevel;
+  indentDepth: number;
+  connected: boolean;
+  kamusArkas: KamusArkasItem[];
+  kamusBarang: KamusBarangItem[];
+  onUpdate: (id: number, patch: Partial<BenahiItem>) => void;
+  onDelete: (id: number) => void;
+  onSendPriority: (item: BenahiItem) => void;
+  onSelectInspirasiOption: (item: BenahiItem, chosen: string) => void;
+  onSaveInspirasiText: (item: BenahiItem, nextRaw: string) => void;
+}
+
+const BIAYA_OPTIONS: Array<{ value: BenahiBiayaMode; label: string }> = [
+  { value: 'Tidak Berbiaya', label: 'Non-Biaya' },
+  { value: 'Berbiaya', label: 'Berbiaya' },
+  { value: 'Semua', label: 'Keduanya' },
+];
+
+const BenahiDesktopRow = memo(function BenahiDesktopRow({
+  item,
+  idx,
+  skor,
+  satuan,
+  statusLabel,
+  effectivePrioritas,
+  indentDepth,
+  connected,
+  kamusArkas,
+  kamusBarang,
+  onUpdate,
+  onDelete,
+  onSendPriority,
+  onSelectInspirasiOption,
+  onSaveInspirasiText,
+}: BenahiRowComponentProps) {
+  const ref = useMemo(() => findKamusIndikator(item.indikator), [item.indikator]);
+  const activeStandar: StandarNasionalKode = useMemo(() => {
+    if (item.standarKode) return item.standarKode;
+    const activeInsp = resolveSelectedInspirasi(item.inspirasi, item.selectedInspirasi);
+    return detectStandarFromText(`${activeInsp} ${item.program} ${item.indikator}`);
+  }, [item.standarKode, item.inspirasi, item.selectedInspirasi, item.program, item.indikator]);
+
+  const structuredPlan = useMemo(
+    () =>
+      buildStructuredBenahiPlan({
+        indikator: item.indikator,
+        akar: item.akar,
+        program: item.program,
+        inspirasi: item.inspirasi,
+        selectedInspirasi: item.selectedInspirasi,
+        standarOverride: activeStandar,
+        kamusArkas,
+        kamusBarang,
+      }),
+    [
+      item.indikator,
+      item.akar,
+      item.program,
+      item.inspirasi,
+      item.selectedInspirasi,
+      activeStandar,
+      kamusArkas,
+      kamusBarang,
+    ]
+  );
+
+  const biayaMode = normalizeBiayaMode(item.pilihanBiaya);
+  const freeActive = biayaMode === 'Semua' || biayaMode === 'Tidak Berbiaya';
+  const costedActive = biayaMode === 'Semua' || biayaMode === 'Berbiaya';
+
+  return (
+    <tr className="hover:bg-slate-50/70">
+      <td className="px-1.5 py-3 text-center align-top font-mono text-xs text-slate-500 tabular-nums">
+        {idx + 1}
+      </td>
+      <td className="px-1.5 py-3 align-top space-y-1.5">
+        <EditableFormattedCell
+          value={item.indikator}
+          title={ref?.deskripsi || 'Klik untuk mengedit identifikasi'}
+          placeholder="Indikator..."
+          align="justify"
+          indentDepth={indentDepth}
+          textClassName="font-semibold text-brand-700"
+          onSave={(next) => onUpdate(item.id, { indikator: next })}
+        />
+        {skor !== undefined && (
+          <div className={`text-[11px] font-mono tabular-nums font-bold ${getScoreTextClass(effectivePrioritas)}`}>
+            Skor {formatIndikatorScore(skor, satuan)}
+            {statusLabel && (
+              <span className="font-sans font-medium text-slate-500"> · {statusLabel}</span>
+            )}
+          </div>
+        )}
+      </td>
+      <td className="px-2.5 py-3 align-top">
+        <EditableFormattedCell
+          value={item.akar}
+          placeholder={ref?.deskripsi || 'Akar masalah...'}
+          align="justify"
+          textClassName="text-slate-600"
+          onSave={(next) => onUpdate(item.id, { akar: next })}
+        />
+      </td>
+      <td className="px-2.5 py-3 align-top">
+        <EditableFormattedCell
+          value={item.program}
+          placeholder="Kegiatan benahi..."
+          align="justify"
+          textClassName="text-slate-800"
+          onSave={(next) => onUpdate(item.id, { program: next })}
+        />
+      </td>
+      <td className="px-2 py-3 align-top space-y-2">
+        <InspirasiSelectorCell
+          inspirasi={item.inspirasi}
+          selectedInspirasi={item.selectedInspirasi}
+          onSelect={(chosen) => onSelectInspirasiOption(item, chosen)}
+          onSaveRaw={(nextRaw) => onSaveInspirasiText(item, nextRaw)}
+        />
+        <div className="pt-1.5 border-t border-slate-200/80 space-y-1">
+          <label className="block text-[10.5px] font-semibold text-slate-500">
+            8 Standar Nasional (Auto / Pilih):
+          </label>
+          <select
+            aria-label="Standar Nasional Pendidikan"
+            value={activeStandar}
+            onChange={(e) =>
+              onUpdate(item.id, {
+                standarKode: e.target.value as StandarNasionalKode,
+              })
+            }
+            className="w-full text-[11px] font-semibold text-brand-800 rounded-md border border-brand-200 bg-brand-50/50 px-1.5 py-1 outline-none focus:border-brand-600"
+          >
+            {STANDAR_NASIONAL_LIST.map((s) => (
+              <option key={s.kode} value={s.kode} title={s.nama}>
+                {s.kode} — Standar {s.singkat}
+              </option>
+            ))}
+          </select>
+          <div className="pt-1.5 space-y-2 text-[10.5px] leading-snug">
+            <div className="space-y-1">
+              <span className="block text-[10px] font-semibold text-slate-500">
+                Pilih Skema Biaya Dikirim:
+              </span>
+              <div
+                role="group"
+                aria-label="Pilih skema biaya yang dikirim"
+                className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
+              >
+                {BIAYA_OPTIONS.map((opt) => {
+                  const active = biayaMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdate(item.id, { pilihanBiaya: opt.value })}
+                      className={`px-1.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer ${
+                        active
+                          ? opt.value === 'Berbiaya'
+                            ? 'bg-brand-700 text-white shadow-2xs'
+                            : opt.value === 'Tidak Berbiaya'
+                              ? 'bg-emerald-700 text-white shadow-2xs'
+                              : 'bg-slate-800 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() =>
+                onUpdate(item.id, {
+                  pilihanBiaya: biayaMode === 'Tidak Berbiaya' ? 'Semua' : 'Tidak Berbiaya',
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onUpdate(item.id, {
+                    pilihanBiaya: biayaMode === 'Tidak Berbiaya' ? 'Semua' : 'Tidak Berbiaya',
+                  });
+                }
+              }}
+              title="Klik untuk memilih skema Tidak Berbiaya saja"
+              className={`border-l-2 pl-2 pr-1.5 py-1 rounded-r-md cursor-pointer space-y-0.5 ${
+                freeActive
+                  ? biayaMode === 'Tidak Berbiaya'
+                    ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-200'
+                    : 'border-slate-400 bg-slate-50/50'
+                  : 'border-slate-200 opacity-45 hover:opacity-75'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span
+                  className={`font-bold ${
+                    freeActive && biayaMode === 'Tidak Berbiaya'
+                      ? 'text-emerald-800'
+                      : 'text-slate-700'
+                  }`}
+                >
+                  [TIDAK BERBIAYA]
+                </span>
+                <span className="font-mono tabular-nums text-[10px] text-slate-500">
+                  {freeActive ? 'Rp 0 · Ikut dikirim' : 'Tidak dikirim'}
+                </span>
+              </div>
+              <p className="font-medium text-slate-800 text-justify">
+                {structuredPlan.tidakBerbiaya.benahi}
+              </p>
+              <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
+                {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
+                  <li key={kIdx}>{k}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() =>
+                onUpdate(item.id, {
+                  pilihanBiaya: biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onUpdate(item.id, {
+                    pilihanBiaya: biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                  });
+                }
+              }}
+              title="Klik untuk memilih skema Berbiaya saja"
+              className={`border-l-2 pl-2 pr-1.5 py-1 rounded-r-md cursor-pointer space-y-0.5 ${
+                costedActive
+                  ? biayaMode === 'Berbiaya'
+                    ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-200'
+                    : 'border-brand-600 bg-brand-50/30'
+                  : 'border-slate-200 opacity-45 hover:opacity-75'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-bold text-brand-700">[BERBIAYA]</span>
+                <span className="font-mono text-[10px] text-brand-700">
+                  {costedActive ? 'ARKAS/BOSP · Dikirim' : 'Tidak dikirim'}
+                </span>
+              </div>
+              <p className="font-medium text-slate-800 text-justify">
+                {structuredPlan.berbiaya.benahi}
+              </p>
+              <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
+                {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
+                  <li key={aIdx}>
+                    <span>{act.uraian}</span>
+                    <span className="block font-mono text-[10px] text-brand-700 mt-0.5">
+                      ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </td>
+      <td className="px-1.5 py-3 align-top text-center">
+        <a
+          href={item.tautan || 'https://guru.kemdikbud.go.id/'}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Buka referensi Rumah Pendidikan"
+          className="inline-flex flex-col items-center justify-center gap-0.5 text-[10.5px] leading-tight font-semibold text-brand-700 hover:text-brand-800 hover:underline pt-1"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span>Rumah Pendidikan</span>
+        </a>
+      </td>
+      <td className="px-1.5 py-3 align-top">
+        <div className="flex flex-col gap-1.5">
+          <select
+            aria-label="Prioritas"
+            value={item.prioritas}
+            onChange={(e) =>
+              onUpdate(item.id, { prioritas: e.target.value as PrioritasLevel })
+            }
+            className={`w-full text-[11px] font-semibold rounded-md border px-1.5 py-1 outline-none focus:border-brand-600 ${getPrioritySelectClass(
+              item.prioritas
+            )}`}
+          >
+            <option value="Tinggi">Tinggi</option>
+            <option value="Sedang">Sedang</option>
+            <option value="Rendah">Rendah</option>
+          </select>
+          <select
+            aria-label="Status"
+            value={item.status}
+            onChange={(e) =>
+              onUpdate(item.id, { status: e.target.value as BenahiStatus })
+            }
+            className="w-full text-[11px] font-medium text-slate-700 rounded-md border border-slate-200 px-1.5 py-1 bg-white outline-none focus:border-brand-600"
+          >
+            <option value="Direncanakan">Direncanakan</option>
+            <option value="Berjalan">Berjalan</option>
+            <option value="Selesai">Selesai</option>
+          </select>
+        </div>
+      </td>
+      <td className="px-1.5 py-3 align-top text-center">
+        <div className="flex flex-col items-stretch gap-1.5">
+          <button
+            type="button"
+            onClick={() => onSendPriority(item)}
+            title={`Kirim indikator ini (${getBiayaShortLabel(item.pilihanBiaya)}) ke RKJM, RKJP, RKT, dan ARKAS`}
+            className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+              connected
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                : 'bg-brand-700 hover:bg-brand-800 text-white'
+            }`}
+          >
+            {connected ? (
+              <>
+                <Check className="w-3 h-3 shrink-0" />
+                <span>Terkirim</span>
+              </>
+            ) : (
+              <>
+                <Send className="w-3 h-3 shrink-0" />
+                <span>Kirim</span>
+              </>
+            )}
+          </button>
+          <span className="text-[10px] font-medium text-slate-500 leading-tight">
+            {getBiayaShortLabel(item.pilihanBiaya)}
+          </span>
+          <button
+            type="button"
+            onClick={() => onDelete(item.id)}
+            title="Hapus program"
+            className="inline-flex items-center justify-center p-1.5 rounded text-rose-600 hover:bg-rose-50 cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+});
+
+const BenahiMobileCard = memo(function BenahiMobileCard({
+  item,
+  idx,
+  skor,
+  satuan,
+  statusLabel,
+  effectivePrioritas,
+  indentDepth,
+  connected,
+  kamusArkas,
+  kamusBarang,
+  onUpdate,
+  onDelete,
+  onSendPriority,
+  onSelectInspirasiOption,
+  onSaveInspirasiText,
+}: BenahiRowComponentProps) {
+  const ref = useMemo(() => findKamusIndikator(item.indikator), [item.indikator]);
+  const activeStandar: StandarNasionalKode = useMemo(() => {
+    if (item.standarKode) return item.standarKode;
+    const activeInsp = resolveSelectedInspirasi(item.inspirasi, item.selectedInspirasi);
+    return detectStandarFromText(`${activeInsp} ${item.program} ${item.indikator}`);
+  }, [item.standarKode, item.inspirasi, item.selectedInspirasi, item.program, item.indikator]);
+
+  const structuredPlan = useMemo(
+    () =>
+      buildStructuredBenahiPlan({
+        indikator: item.indikator,
+        akar: item.akar,
+        program: item.program,
+        inspirasi: item.inspirasi,
+        selectedInspirasi: item.selectedInspirasi,
+        standarOverride: activeStandar,
+        kamusArkas,
+        kamusBarang,
+      }),
+    [
+      item.indikator,
+      item.akar,
+      item.program,
+      item.inspirasi,
+      item.selectedInspirasi,
+      activeStandar,
+      kamusArkas,
+      kamusBarang,
+    ]
+  );
+
+  const biayaMode = normalizeBiayaMode(item.pilihanBiaya);
+  const freeActive = biayaMode === 'Semua' || biayaMode === 'Tidak Berbiaya';
+  const costedActive = biayaMode === 'Semua' || biayaMode === 'Berbiaya';
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-3">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+          <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums shrink-0">
+            #{idx + 1}
+          </span>
+          {skor !== undefined && (
+            <span className={`text-xs font-mono tabular-nums font-bold ${getScoreTextClass(effectivePrioritas)}`}>
+              Skor {formatIndikatorScore(skor, satuan)}
+              {statusLabel && (
+                <span className="font-sans font-medium text-slate-500"> · {statusLabel}</span>
+              )}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onSendPriority(item)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+              connected
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                : 'bg-brand-700 hover:bg-brand-800 text-white'
+            }`}
+          >
+            {connected ? (
+              <>
+                <Check className="w-3 h-3" />
+                <span>Terkirim</span>
+              </>
+            ) : (
+              <>
+                <Send className="w-3 h-3" />
+                <span>Kirim</span>
+              </>
+            )}
+          </button>
+          <a
+            href={item.tautan || 'https://guru.kemdikbud.go.id/'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50 rounded-md"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>Rumah Pendidikan</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => onDelete(item.id)}
+            title="Hapus program"
+            className="p-1.5 rounded-md text-rose-600 hover:bg-rose-50 cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2.5 text-xs">
+        <div>
+          <div className="text-[11px] font-semibold text-slate-500 mb-0.5">Identifikasi</div>
+          <EditableFormattedCell
+            value={item.indikator}
+            title={ref?.deskripsi || ''}
+            align="justify"
+            indentDepth={indentDepth}
+            textClassName="font-semibold text-brand-700"
+            onSave={(next) => onUpdate(item.id, { indikator: next })}
+          />
+        </div>
+        <div className="border-t border-slate-200/70 pt-2">
+          <div className="text-[11px] font-semibold text-slate-500 mb-0.5">Akar Masalah</div>
+          <EditableFormattedCell
+            value={item.akar}
+            placeholder="Akar masalah..."
+            align="justify"
+            textClassName="text-slate-600"
+            onSave={(next) => onUpdate(item.id, { akar: next })}
+          />
+        </div>
+        <div className="border-t border-slate-200/70 pt-2">
+          <div className="text-[11px] font-semibold text-slate-500 mb-0.5">Kegiatan Benahi</div>
+          <EditableFormattedCell
+            value={item.program}
+            placeholder="Kegiatan benahi..."
+            align="justify"
+            textClassName="text-slate-800"
+            onSave={(next) => onUpdate(item.id, { program: next })}
+          />
+        </div>
+        <div className="border-t border-slate-200/70 pt-2 space-y-2">
+          <InspirasiSelectorCell
+            inspirasi={item.inspirasi}
+            selectedInspirasi={item.selectedInspirasi}
+            onSelect={(chosen) => onSelectInspirasiOption(item, chosen)}
+            onSaveRaw={(nextRaw) => onSaveInspirasiText(item, nextRaw)}
+          />
+          <div className="pt-1.5 border-t border-slate-200/70 space-y-1">
+            <label className="block text-[11px] font-semibold text-slate-500">
+              8 Standar Nasional (Auto / Pilih):
+            </label>
+            <select
+              aria-label="Standar Nasional Pendidikan"
+              value={activeStandar}
+              onChange={(e) =>
+                onUpdate(item.id, {
+                  standarKode: e.target.value as StandarNasionalKode,
+                })
+              }
+              className="w-full text-xs font-semibold text-brand-800 rounded-md border border-brand-200 bg-brand-50/50 px-2 py-1.5 outline-none"
+            >
+              {STANDAR_NASIONAL_LIST.map((s) => (
+                <option key={s.kode} value={s.kode} title={s.nama}>
+                  {s.kode} — Standar {s.singkat}
+                </option>
+              ))}
+            </select>
+            <div className="pt-1.5 space-y-2 text-[11px] leading-relaxed">
+              <div className="space-y-1">
+                <span className="block text-[10.5px] font-semibold text-slate-500">
+                  Pilih Skema Biaya Dikirim:
+                </span>
+                <div
+                  role="group"
+                  aria-label="Pilih skema biaya yang dikirim"
+                  className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
+                >
+                  {BIAYA_OPTIONS.map((opt) => {
+                    const active = biayaMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => onUpdate(item.id, { pilihanBiaya: opt.value })}
+                        className={`px-2 py-1 rounded-md text-[10.5px] font-semibold cursor-pointer ${
+                          active
+                            ? opt.value === 'Berbiaya'
+                              ? 'bg-brand-700 text-white shadow-2xs'
+                              : opt.value === 'Tidak Berbiaya'
+                                ? 'bg-emerald-700 text-white shadow-2xs'
+                                : 'bg-slate-800 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  onUpdate(item.id, {
+                    pilihanBiaya: biayaMode === 'Tidak Berbiaya' ? 'Semua' : 'Tidak Berbiaya',
+                  })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onUpdate(item.id, {
+                      pilihanBiaya: biayaMode === 'Tidak Berbiaya' ? 'Semua' : 'Tidak Berbiaya',
+                    });
+                  }
+                }}
+                className={`border-l-2 pl-2.5 pr-2 py-1 rounded-r-md cursor-pointer space-y-1 ${
+                  freeActive
+                    ? biayaMode === 'Tidak Berbiaya'
+                      ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-200'
+                      : 'border-slate-400 bg-white'
+                    : 'border-slate-200 opacity-45'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-700">[TIDAK BERBIAYA]</span>
+                  <span className="font-mono tabular-nums text-[10.5px] text-slate-500">
+                    {freeActive ? 'Rp 0 · Dikirim' : 'Tidak dikirim'}
+                  </span>
+                </div>
+                <p className="font-medium text-slate-800 text-justify">
+                  {structuredPlan.tidakBerbiaya.benahi}
+                </p>
+                <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
+                  {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
+                    <li key={kIdx}>{k}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  onUpdate(item.id, {
+                    pilihanBiaya: biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                  })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onUpdate(item.id, {
+                      pilihanBiaya: biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
+                    });
+                  }
+                }}
+                className={`border-l-2 pl-2.5 pr-2 py-1 rounded-r-md cursor-pointer space-y-1 ${
+                  costedActive
+                    ? biayaMode === 'Berbiaya'
+                      ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-200'
+                      : 'border-brand-600 bg-brand-50/30'
+                    : 'border-slate-200 opacity-45'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-brand-700">[BERBIAYA]</span>
+                  <span className="font-mono text-[10.5px] text-brand-700">
+                    {costedActive ? 'ARKAS/BOSP · Dikirim' : 'Tidak dikirim'}
+                  </span>
+                </div>
+                <p className="font-medium text-slate-800 text-justify">
+                  {structuredPlan.berbiaya.benahi}
+                </p>
+                <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
+                  {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
+                    <li key={aIdx}>
+                      <span>{act.uraian}</span>
+                      <span className="block font-mono text-[10.5px] text-brand-700 mt-0.5">
+                        ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70">
+        <select
+          aria-label="Prioritas"
+          value={item.prioritas}
+          onChange={(e) =>
+            onUpdate(item.id, { prioritas: e.target.value as PrioritasLevel })
+          }
+          className={`text-xs font-semibold rounded-md border px-2 py-1.5 outline-none focus:border-brand-600 ${getPrioritySelectClass(
+            item.prioritas
+          )}`}
+        >
+          <option value="Tinggi">Tinggi</option>
+          <option value="Sedang">Sedang</option>
+          <option value="Rendah">Rendah</option>
+        </select>
+        <select
+          aria-label="Status"
+          value={item.status}
+          onChange={(e) =>
+            onUpdate(item.id, { status: e.target.value as BenahiStatus })
+          }
+          className="text-xs font-medium text-slate-700 rounded-md border border-slate-200 px-2 py-1.5 bg-white outline-none focus:border-brand-600"
+        >
+          <option value="Direncanakan">Direncanakan</option>
+          <option value="Berjalan">Berjalan</option>
+          <option value="Selesai">Selesai</option>
+        </select>
+      </div>
+    </div>
+  );
+});
+
 export function BenahiView({
   items,
   indicators = [],
@@ -295,6 +994,7 @@ export function BenahiView({
   onDelete,
   onOpenKamus,
 }: BenahiViewProps) {
+  const isDesktop = useIsDesktop();
   // Peta indikator untuk mencocokkan skor & status terbaru (prioritaskan nilai skor > 0)
   const indicatorLookup = useMemo(() => {
     const byCode = new Map<string, IndicatorItem>();
@@ -389,46 +1089,55 @@ export function BenahiView({
     return mapped;
   }, [items, indicatorLookup]);
 
-  const handleSaveInspirasiText = (item: BenahiItem, nextRaw: string) => {
-    const nextOptions = extractInspirasiOptions(nextRaw);
-    const keepSelected = nextOptions.some(
-      (o) =>
-        item.selectedInspirasi &&
-        o.text.toLowerCase() === item.selectedInspirasi.trim().toLowerCase()
-    );
-    const nextSelected = keepSelected
-      ? item.selectedInspirasi
-      : nextOptions[0]?.text || nextRaw;
-    const autoStandar = detectStandarFromText(
-      `${nextSelected} ${item.program} ${item.indikator}`
-    );
-    onUpdate(item.id, {
-      inspirasi: nextRaw,
-      selectedInspirasi: nextSelected,
-      standarKode: item.standarKode || autoStandar,
-    });
-  };
+  const handleSaveInspirasiText = useCallback(
+    (item: BenahiItem, nextRaw: string) => {
+      const nextOptions = extractInspirasiOptions(nextRaw);
+      const keepSelected = nextOptions.some(
+        (o) =>
+          item.selectedInspirasi &&
+          o.text.toLowerCase() === item.selectedInspirasi.trim().toLowerCase()
+      );
+      const nextSelected = keepSelected
+        ? item.selectedInspirasi
+        : nextOptions[0]?.text || nextRaw;
+      const autoStandar = detectStandarFromText(
+        `${nextSelected} ${item.program} ${item.indikator}`
+      );
+      onUpdate(item.id, {
+        inspirasi: nextRaw,
+        selectedInspirasi: nextSelected,
+        standarKode: item.standarKode || autoStandar,
+      });
+    },
+    [onUpdate]
+  );
 
-  const handleSelectInspirasiOption = (item: BenahiItem, chosen: string) => {
-    const detected = detectStandarFromText(`${chosen} ${item.program} ${item.indikator}`);
-    onUpdate(item.id, {
-      selectedInspirasi: chosen,
-      standarKode: detected,
-    });
-  };
+  const handleSelectInspirasiOption = useCallback(
+    (item: BenahiItem, chosen: string) => {
+      const detected = detectStandarFromText(`${chosen} ${item.program} ${item.indikator}`);
+      onUpdate(item.id, {
+        selectedInspirasi: chosen,
+        standarKode: detected,
+      });
+    },
+    [onUpdate]
+  );
 
-  const isItemConnected = (item: BenahiItem): boolean => {
-    if (!connectedIndicators || connectedIndicators.size === 0) return false;
-    const info = parseIndicatorCode(item.indikator || '');
-    if (info && connectedIndicators.has(info.normalizedCode.toLowerCase())) {
-      return true;
-    }
-    return connectedIndicators.has((item.indikator || '').trim().toLowerCase());
-  };
+  const isItemConnected = useCallback(
+    (item: BenahiItem): boolean => {
+      if (!connectedIndicators || connectedIndicators.size === 0) return false;
+      const info = parseIndicatorCode(item.indikator || '');
+      if (info && connectedIndicators.has(info.normalizedCode.toLowerCase())) {
+        return true;
+      }
+      return connectedIndicators.has((item.indikator || '').trim().toLowerCase());
+    },
+    [connectedIndicators]
+  );
 
   const connectedCount = useMemo(
     () => items.filter((b) => isItemConnected(b)).length,
-    [items, connectedIndicators]
+    [items, isItemConnected]
   );
 
   const highUnsentCount = useMemo(
@@ -566,691 +1275,77 @@ export function BenahiView({
         </div>
       ) : (
         <>
-          {/* Tampilan Tabel Desktop: table-fixed dengan judul tabel tetap terlihat saat scroll */}
-          <div className="hidden md:block border border-slate-200 rounded-xl overflow-auto max-h-[72vh] print:max-h-none print:overflow-visible">
-            <table className="w-full table-fixed text-xs border-collapse">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold text-slate-700 shadow-[inset_0_-1px_0_#e2e8f0]">
-                <tr>
-                  <th className="w-[4%] px-1.5 py-3 text-center">No</th>
-                  <th className="w-[12%] px-2.5 py-3 text-left">Identifikasi</th>
-                  <th className="w-[15%] px-2.5 py-3 text-left">Akar Masalah</th>
-                  <th className="w-[15%] px-2.5 py-3 text-left">Kegiatan Benahi</th>
-                  <th className="w-[25.5%] px-2.5 py-3 text-left">
-                    Inspirasi Kegiatan (Pilih Satu)
-                  </th>
-                  <th className="w-[7%] px-1.5 py-3 text-center">Referensi</th>
-                  <th className="w-[11.5%] px-1.5 py-3 text-center">Prioritas &amp; Status</th>
-                  <th className="w-[10%] px-1.5 py-3 text-center">Kirim &amp; Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {enrichedOrderedItems.map(({ item, skor, satuan, statusLabel, effectivePrioritas, codeInfo }, idx) => {
-                  const ref = findKamusIndikator(item.indikator);
-                  const indentDepth = codeInfo ? Math.min(2, codeInfo.depth) : 0;
-                  const activeInsp = resolveSelectedInspirasi(
-                    item.inspirasi,
-                    item.selectedInspirasi
-                  );
-                  const activeStandar: StandarNasionalKode =
-                    item.standarKode ||
-                    detectStandarFromText(
-                      `${activeInsp} ${item.program} ${item.indikator}`
-                    );
-                  const structuredPlan = buildStructuredBenahiPlan({
-                    indikator: item.indikator,
-                    akar: item.akar,
-                    program: item.program,
-                    inspirasi: item.inspirasi,
-                    selectedInspirasi: item.selectedInspirasi,
-                    standarOverride: activeStandar,
-                    kamusArkas,
-                    kamusBarang,
-                  });
-                  return (
-                    <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-1.5 py-3 text-center align-top font-mono text-xs text-slate-500 tabular-nums">
-                        {idx + 1}
-                      </td>
-                      <td className="px-1.5 py-3 align-top space-y-1.5">
-                        <EditableFormattedCell
-                          value={item.indikator}
-                          title={ref?.deskripsi || 'Klik untuk mengedit identifikasi'}
-                          placeholder="Indikator..."
-                          align="justify"
-                          indentDepth={indentDepth}
-                          textClassName="font-semibold text-brand-700"
-                          onSave={(next) => onUpdate(item.id, { indikator: next })}
-                        />
-                        {skor !== undefined && (
-                          <div className={`text-[11px] font-mono tabular-nums font-bold ${getScoreTextClass(effectivePrioritas)}`}>
-                            Skor {formatIndikatorScore(skor, satuan)}
-                            {statusLabel && (
-                              <span className="font-sans font-medium text-slate-500"> · {statusLabel}</span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-2.5 py-3 align-top">
-                        <EditableFormattedCell
-                          value={item.akar}
-                          placeholder={ref?.deskripsi || 'Akar masalah...'}
-                          align="justify"
-                          textClassName="text-slate-600"
-                          onSave={(next) => onUpdate(item.id, { akar: next })}
-                        />
-                      </td>
-                      <td className="px-2.5 py-3 align-top">
-                        <EditableFormattedCell
-                          value={item.program}
-                          placeholder="Kegiatan benahi..."
-                          align="justify"
-                          textClassName="text-slate-800"
-                          onSave={(next) => onUpdate(item.id, { program: next })}
-                        />
-                      </td>
-                      <td className="px-2 py-3 align-top space-y-2">
-                        <InspirasiSelectorCell
-                          inspirasi={item.inspirasi}
-                          selectedInspirasi={item.selectedInspirasi}
-                          onSelect={(chosen) => handleSelectInspirasiOption(item, chosen)}
-                          onSaveRaw={(nextRaw) => handleSaveInspirasiText(item, nextRaw)}
-                        />
-                        <div className="pt-1.5 border-t border-slate-200/80 space-y-1">
-                          <label className="block text-[10.5px] font-semibold text-slate-500">
-                            8 Standar Nasional (Auto / Pilih):
-                          </label>
-                          <select
-                            aria-label="Standar Nasional Pendidikan"
-                            value={activeStandar}
-                            onChange={(e) =>
-                              onUpdate(item.id, {
-                                standarKode: e.target.value as StandarNasionalKode,
-                              })
-                            }
-                            className="w-full text-[11px] font-semibold text-brand-800 rounded-md border border-brand-200 bg-brand-50/50 px-1.5 py-1 outline-none focus:border-brand-600"
-                          >
-                            {STANDAR_NASIONAL_LIST.map((s) => (
-                              <option key={s.kode} value={s.kode} title={s.nama}>
-                                {s.kode} — Standar {s.singkat}
-                              </option>
-                            ))}
-                          </select>
-                          <div className="pt-1.5 space-y-2 text-[10.5px] leading-snug">
-                            <div className="space-y-1">
-                              <span className="block text-[10px] font-semibold text-slate-500">
-                                Pilih Skema Biaya Dikirim:
-                              </span>
-                              <div
-                                role="group"
-                                aria-label="Pilih skema biaya yang dikirim"
-                                className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
-                              >
-                                {(
-                                  [
-                                    { value: 'Tidak Berbiaya', label: 'Non-Biaya' },
-                                    { value: 'Berbiaya', label: 'Berbiaya' },
-                                    { value: 'Semua', label: 'Keduanya' },
-                                  ] as Array<{ value: BenahiBiayaMode; label: string }>
-                                ).map((opt) => {
-                                  const active =
-                                    normalizeBiayaMode(item.pilihanBiaya) === opt.value;
-                                  return (
-                                    <button
-                                      key={opt.value}
-                                      type="button"
-                                      onClick={() =>
-                                        onUpdate(item.id, { pilihanBiaya: opt.value })
-                                      }
-                                      className={`px-1.5 py-1 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
-                                        active
-                                          ? opt.value === 'Berbiaya'
-                                            ? 'bg-brand-700 text-white shadow-2xs'
-                                            : opt.value === 'Tidak Berbiaya'
-                                              ? 'bg-emerald-700 text-white shadow-2xs'
-                                              : 'bg-slate-800 text-white shadow-2xs'
-                                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                                      }`}
-                                    >
-                                      {opt.label}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {(() => {
-                              const biayaMode = normalizeBiayaMode(item.pilihanBiaya);
-                              const freeActive =
-                                biayaMode === 'Semua' || biayaMode === 'Tidak Berbiaya';
-                              const costedActive =
-                                biayaMode === 'Semua' || biayaMode === 'Berbiaya';
-                              return (
-                                <>
-                                  <div
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={() =>
-                                      onUpdate(item.id, {
-                                        pilihanBiaya:
-                                          biayaMode === 'Tidak Berbiaya'
-                                            ? 'Semua'
-                                            : 'Tidak Berbiaya',
-                                      })
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        onUpdate(item.id, {
-                                          pilihanBiaya:
-                                            biayaMode === 'Tidak Berbiaya'
-                                              ? 'Semua'
-                                              : 'Tidak Berbiaya',
-                                        });
-                                      }
-                                    }}
-                                    title="Klik untuk memilih skema Tidak Berbiaya saja"
-                                    className={`border-l-2 pl-2 pr-1.5 py-1 rounded-r-md transition-opacity cursor-pointer space-y-0.5 ${
-                                      freeActive
-                                        ? biayaMode === 'Tidak Berbiaya'
-                                          ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-200'
-                                          : 'border-slate-400 bg-slate-50/50'
-                                        : 'border-slate-200 opacity-45 hover:opacity-75'
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span
-                                        className={`font-bold ${
-                                          freeActive && biayaMode === 'Tidak Berbiaya'
-                                            ? 'text-emerald-800'
-                                            : 'text-slate-700'
-                                        }`}
-                                      >
-                                        [TIDAK BERBIAYA]
-                                      </span>
-                                      <span className="font-mono tabular-nums text-[10px] text-slate-500">
-                                        {freeActive ? 'Rp 0 · Ikut dikirim' : 'Tidak dikirim'}
-                                      </span>
-                                    </div>
-                                    <p className="font-medium text-slate-800 text-justify">
-                                      {structuredPlan.tidakBerbiaya.benahi}
-                                    </p>
-                                    <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
-                                      {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
-                                        <li key={kIdx}>{k}</li>
-                                      ))}
-                                    </ul>
-                                  </div>
-
-                                  <div
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={() =>
-                                      onUpdate(item.id, {
-                                        pilihanBiaya:
-                                          biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
-                                      })
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        onUpdate(item.id, {
-                                          pilihanBiaya:
-                                            biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
-                                        });
-                                      }
-                                    }}
-                                    title="Klik untuk memilih skema Berbiaya saja"
-                                    className={`border-l-2 pl-2 pr-1.5 py-1 rounded-r-md transition-opacity cursor-pointer space-y-0.5 ${
-                                      costedActive
-                                        ? biayaMode === 'Berbiaya'
-                                          ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-200'
-                                          : 'border-brand-600 bg-brand-50/30'
-                                        : 'border-slate-200 opacity-45 hover:opacity-75'
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span className="font-bold text-brand-700">[BERBIAYA]</span>
-                                      <span className="font-mono text-[10px] text-brand-700">
-                                        {costedActive ? 'ARKAS/BOSP · Dikirim' : 'Tidak dikirim'}
-                                      </span>
-                                    </div>
-                                    <p className="font-medium text-slate-800 text-justify">
-                                      {structuredPlan.berbiaya.benahi}
-                                    </p>
-                                    <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
-                                      {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
-                                        <li key={aIdx}>
-                                          <span>{act.uraian}</span>
-                                          <span className="block font-mono text-[10px] text-brand-700 mt-0.5">
-                                            ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
-                                          </span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </div>
-                                </>
-                              );
-                            })()}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-1.5 py-3 align-top text-center">
-                        <a
-                          href={item.tautan || 'https://guru.kemdikbud.go.id/'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Buka referensi Rumah Pendidikan"
-                          className="inline-flex flex-col items-center justify-center gap-0.5 text-[10.5px] leading-tight font-semibold text-brand-700 hover:text-brand-800 hover:underline pt-1"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Rumah Pendidikan</span>
-                        </a>
-                      </td>
-                      <td className="px-1.5 py-3 align-top">
-                        <div className="flex flex-col gap-1.5">
-                          <select
-                            aria-label="Prioritas"
-                            value={item.prioritas}
-                            onChange={(e) =>
-                              onUpdate(item.id, { prioritas: e.target.value as PrioritasLevel })
-                            }
-                            className={`w-full text-[11px] font-semibold rounded-md border px-1.5 py-1 outline-none focus:border-brand-600 ${getPrioritySelectClass(
-                              item.prioritas
-                            )}`}
-                          >
-                            <option value="Tinggi">Tinggi</option>
-                            <option value="Sedang">Sedang</option>
-                            <option value="Rendah">Rendah</option>
-                          </select>
-                          <select
-                            aria-label="Status"
-                            value={item.status}
-                            onChange={(e) =>
-                              onUpdate(item.id, { status: e.target.value as BenahiStatus })
-                            }
-                            className="w-full text-[11px] font-medium text-slate-700 rounded-md border border-slate-200 px-1.5 py-1 bg-white outline-none focus:border-brand-600"
-                          >
-                            <option value="Direncanakan">Direncanakan</option>
-                            <option value="Berjalan">Berjalan</option>
-                            <option value="Selesai">Selesai</option>
-                          </select>
-                        </div>
-                      </td>
-                      <td className="px-1.5 py-3 align-top text-center">
-                        <div className="flex flex-col items-stretch gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onSendPriority(item)}
-                            title={`Kirim indikator ini (${getBiayaShortLabel(item.pilihanBiaya)}) ke RKJM, RKJP, RKT, dan ARKAS`}
-                            className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                              isItemConnected(item)
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                : 'bg-brand-700 hover:bg-brand-800 text-white'
-                            }`}
-                          >
-                            {isItemConnected(item) ? (
-                              <>
-                                <Check className="w-3 h-3 shrink-0" />
-                                <span>Terkirim</span>
-                              </>
-                            ) : (
-                              <>
-                                <Send className="w-3 h-3 shrink-0" />
-                                <span>Kirim</span>
-                              </>
-                            )}
-                          </button>
-                          <span className="text-[10px] font-medium text-slate-500 leading-tight">
-                            {getBiayaShortLabel(item.pilihanBiaya)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onDelete(item.id)}
-                            title="Hapus program"
-                            className="inline-flex items-center justify-center p-1.5 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Tampilan Kartu Layar Kecil: nol scroll horizontal di ponsel */}
-          <div className="md:hidden space-y-3">
-            {enrichedOrderedItems.map(({ item, skor, satuan, statusLabel, effectivePrioritas, codeInfo }, idx) => {
-              const ref = findKamusIndikator(item.indikator);
-              const indentDepth = codeInfo ? Math.min(2, codeInfo.depth) : 0;
-              const activeInsp = resolveSelectedInspirasi(
-                item.inspirasi,
-                item.selectedInspirasi
-              );
-              const activeStandar: StandarNasionalKode =
-                item.standarKode ||
-                detectStandarFromText(`${activeInsp} ${item.program} ${item.indikator}`);
-              const structuredPlan = buildStructuredBenahiPlan({
-                indikator: item.indikator,
-                akar: item.akar,
-                program: item.program,
-                inspirasi: item.inspirasi,
-                selectedInspirasi: item.selectedInspirasi,
-                standarOverride: activeStandar,
-                kamusArkas,
-                kamusBarang,
-              });
-              return (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-3"
-                >
-                  <div className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                      <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums shrink-0">
-                        #{idx + 1}
-                      </span>
-                      {skor !== undefined && (
-                        <span className={`text-xs font-mono tabular-nums font-bold ${getScoreTextClass(effectivePrioritas)}`}>
-                          Skor {formatIndikatorScore(skor, satuan)}
-                          {statusLabel && (
-                            <span className="font-sans font-medium text-slate-500"> · {statusLabel}</span>
-                          )}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onSendPriority(item)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                          isItemConnected(item)
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-brand-700 hover:bg-brand-800 text-white'
-                        }`}
-                      >
-                        {isItemConnected(item) ? (
-                          <>
-                            <Check className="w-3 h-3" />
-                            <span>Terkirim</span>
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-3 h-3" />
-                            <span>Kirim</span>
-                          </>
-                        )}
-                      </button>
-                      <a
-                        href={item.tautan || 'https://guru.kemdikbud.go.id/'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50 rounded-md"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>Rumah Pendidikan</span>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(item.id)}
-                        title="Hapus program"
-                        className="p-1.5 rounded-md text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2.5 text-xs">
-                    <div>
-                      <div className="text-[11px] font-semibold text-slate-500 mb-0.5">
-                        Identifikasi
-                      </div>
-                      <EditableFormattedCell
-                        value={item.indikator}
-                        title={ref?.deskripsi || ''}
-                        align="justify"
-                        indentDepth={indentDepth}
-                        textClassName="font-semibold text-brand-700"
-                        onSave={(next) => onUpdate(item.id, { indikator: next })}
+          {isDesktop ? (
+            /* Tampilan Tabel Desktop: table-fixed dengan judul tabel tetap terlihat saat scroll */
+            <div className="border border-slate-200 rounded-xl overflow-auto max-h-[72vh] print:max-h-none print:overflow-visible">
+              <table className="w-full table-fixed text-xs border-collapse">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold text-slate-700 shadow-[inset_0_-1px_0_#e2e8f0]">
+                  <tr>
+                    <th className="w-[4%] px-1.5 py-3 text-center">No</th>
+                    <th className="w-[12%] px-2.5 py-3 text-left">Identifikasi</th>
+                    <th className="w-[15%] px-2.5 py-3 text-left">Akar Masalah</th>
+                    <th className="w-[15%] px-2.5 py-3 text-left">Kegiatan Benahi</th>
+                    <th className="w-[25.5%] px-2.5 py-3 text-left">
+                      Inspirasi Kegiatan (Pilih Satu)
+                    </th>
+                    <th className="w-[7%] px-1.5 py-3 text-center">Referensi</th>
+                    <th className="w-[11.5%] px-1.5 py-3 text-center">Prioritas &amp; Status</th>
+                    <th className="w-[10%] px-1.5 py-3 text-center">Kirim &amp; Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {enrichedOrderedItems.map(
+                    ({ item, skor, satuan, statusLabel, effectivePrioritas, codeInfo }, idx) => (
+                      <BenahiDesktopRow
+                        key={item.id}
+                        item={item}
+                        idx={idx}
+                        skor={skor}
+                        satuan={satuan}
+                        statusLabel={statusLabel}
+                        effectivePrioritas={effectivePrioritas}
+                        indentDepth={codeInfo ? Math.min(2, codeInfo.depth) : 0}
+                        connected={isItemConnected(item)}
+                        kamusArkas={kamusArkas}
+                        kamusBarang={kamusBarang}
+                        onUpdate={onUpdate}
+                        onDelete={onDelete}
+                        onSendPriority={onSendPriority}
+                        onSelectInspirasiOption={handleSelectInspirasiOption}
+                        onSaveInspirasiText={handleSaveInspirasiText}
                       />
-                    </div>
-                    <div className="border-t border-slate-200/70 pt-2">
-                      <div className="text-[11px] font-semibold text-slate-500 mb-0.5">
-                        Akar Masalah
-                      </div>
-                      <EditableFormattedCell
-                        value={item.akar}
-                        placeholder="Akar masalah..."
-                        align="justify"
-                        textClassName="text-slate-600"
-                        onSave={(next) => onUpdate(item.id, { akar: next })}
-                      />
-                    </div>
-                    <div className="border-t border-slate-200/70 pt-2">
-                      <div className="text-[11px] font-semibold text-slate-500 mb-0.5">
-                        Kegiatan Benahi
-                      </div>
-                      <EditableFormattedCell
-                        value={item.program}
-                        placeholder="Kegiatan benahi..."
-                        align="justify"
-                        textClassName="text-slate-800"
-                        onSave={(next) => onUpdate(item.id, { program: next })}
-                      />
-                    </div>
-                    <div className="border-t border-slate-200/70 pt-2 space-y-2">
-                      <InspirasiSelectorCell
-                        inspirasi={item.inspirasi}
-                        selectedInspirasi={item.selectedInspirasi}
-                        onSelect={(chosen) => handleSelectInspirasiOption(item, chosen)}
-                        onSaveRaw={(nextRaw) => handleSaveInspirasiText(item, nextRaw)}
-                      />
-                      <div className="pt-1.5 border-t border-slate-200/70 space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-500">
-                          8 Standar Nasional (Auto / Pilih):
-                        </label>
-                        <select
-                          aria-label="Standar Nasional Pendidikan"
-                          value={activeStandar}
-                          onChange={(e) =>
-                            onUpdate(item.id, {
-                              standarKode: e.target.value as StandarNasionalKode,
-                            })
-                          }
-                          className="w-full text-xs font-semibold text-brand-800 rounded-md border border-brand-200 bg-brand-50/50 px-2 py-1.5 outline-none"
-                        >
-                          {STANDAR_NASIONAL_LIST.map((s) => (
-                            <option key={s.kode} value={s.kode} title={s.nama}>
-                              {s.kode} — Standar {s.singkat}
-                            </option>
-                          ))}
-                        </select>
-                        <div className="pt-1.5 space-y-2 text-[11px] leading-relaxed">
-                          <div className="space-y-1">
-                            <span className="block text-[10.5px] font-semibold text-slate-500">
-                              Pilih Skema Biaya Dikirim:
-                            </span>
-                            <div
-                              role="group"
-                              aria-label="Pilih skema biaya yang dikirim"
-                              className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
-                            >
-                              {(
-                                [
-                                  { value: 'Tidak Berbiaya', label: 'Non-Biaya' },
-                                  { value: 'Berbiaya', label: 'Berbiaya' },
-                                  { value: 'Semua', label: 'Keduanya' },
-                                ] as Array<{ value: BenahiBiayaMode; label: string }>
-                              ).map((opt) => {
-                                const active =
-                                  normalizeBiayaMode(item.pilihanBiaya) === opt.value;
-                                return (
-                                  <button
-                                    key={opt.value}
-                                    type="button"
-                                    onClick={() =>
-                                      onUpdate(item.id, { pilihanBiaya: opt.value })
-                                    }
-                                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                                      active
-                                        ? opt.value === 'Berbiaya'
-                                          ? 'bg-brand-700 text-white shadow-2xs'
-                                          : opt.value === 'Tidak Berbiaya'
-                                            ? 'bg-emerald-700 text-white shadow-2xs'
-                                            : 'bg-slate-800 text-white shadow-2xs'
-                                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                                    }`}
-                                  >
-                                    {opt.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {(() => {
-                            const biayaMode = normalizeBiayaMode(item.pilihanBiaya);
-                            const freeActive =
-                              biayaMode === 'Semua' || biayaMode === 'Tidak Berbiaya';
-                            const costedActive =
-                              biayaMode === 'Semua' || biayaMode === 'Berbiaya';
-                            return (
-                              <>
-                                <div
-                                  role="button"
-                                  tabIndex={0}
-                                  onClick={() =>
-                                    onUpdate(item.id, {
-                                      pilihanBiaya:
-                                        biayaMode === 'Tidak Berbiaya'
-                                          ? 'Semua'
-                                          : 'Tidak Berbiaya',
-                                    })
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      onUpdate(item.id, {
-                                        pilihanBiaya:
-                                          biayaMode === 'Tidak Berbiaya'
-                                            ? 'Semua'
-                                            : 'Tidak Berbiaya',
-                                      });
-                                    }
-                                  }}
-                                  className={`border-l-2 pl-2.5 pr-2 py-1 rounded-r-md transition-opacity cursor-pointer space-y-1 ${
-                                    freeActive
-                                      ? biayaMode === 'Tidak Berbiaya'
-                                        ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-200'
-                                        : 'border-slate-400 bg-white'
-                                      : 'border-slate-200 opacity-45'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-bold text-slate-700">[TIDAK BERBIAYA]</span>
-                                    <span className="font-mono tabular-nums text-[10.5px] text-slate-500">
-                                      {freeActive ? 'Rp 0 · Dikirim' : 'Tidak dikirim'}
-                                    </span>
-                                  </div>
-                                  <p className="font-medium text-slate-800 text-justify">
-                                    {structuredPlan.tidakBerbiaya.benahi}
-                                  </p>
-                                  <ul className="list-disc pl-3.5 text-slate-600 space-y-0.5 text-justify">
-                                    {structuredPlan.tidakBerbiaya.kegiatan.map((k, kIdx) => (
-                                      <li key={kIdx}>{k}</li>
-                                    ))}
-                                  </ul>
-                                </div>
-
-                                <div
-                                  role="button"
-                                  tabIndex={0}
-                                  onClick={() =>
-                                    onUpdate(item.id, {
-                                      pilihanBiaya:
-                                        biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
-                                    })
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      onUpdate(item.id, {
-                                        pilihanBiaya:
-                                          biayaMode === 'Berbiaya' ? 'Semua' : 'Berbiaya',
-                                      });
-                                    }
-                                  }}
-                                  className={`border-l-2 pl-2.5 pr-2 py-1 rounded-r-md transition-opacity cursor-pointer space-y-1 ${
-                                    costedActive
-                                      ? biayaMode === 'Berbiaya'
-                                        ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-200'
-                                        : 'border-brand-600 bg-brand-50/30'
-                                      : 'border-slate-200 opacity-45'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-bold text-brand-700">[BERBIAYA]</span>
-                                    <span className="font-mono text-[10.5px] text-brand-700">
-                                      {costedActive ? 'ARKAS/BOSP · Dikirim' : 'Tidak dikirim'}
-                                    </span>
-                                  </div>
-                                  <p className="font-medium text-slate-800 text-justify">
-                                    {structuredPlan.berbiaya.benahi}
-                                  </p>
-                                  <ul className="list-disc pl-3.5 text-slate-600 space-y-1 text-justify">
-                                    {structuredPlan.berbiaya.kegiatan.map((act, aIdx) => (
-                                      <li key={aIdx}>
-                                        <span>{act.uraian}</span>
-                                        <span className="block font-mono text-[10.5px] text-brand-700 mt-0.5">
-                                          ARKAS {act.kodeArkas} · Rek. {act.kodeBarang}
-                                        </span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </div>
-                              </>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70">
-                    <select
-                      aria-label="Prioritas"
-                      value={item.prioritas}
-                      onChange={(e) =>
-                        onUpdate(item.id, { prioritas: e.target.value as PrioritasLevel })
-                      }
-                      className={`text-xs font-semibold rounded-md border px-2 py-1.5 outline-none focus:border-brand-600 ${getPrioritySelectClass(
-                        item.prioritas
-                      )}`}
-                    >
-                      <option value="Tinggi">Tinggi</option>
-                      <option value="Sedang">Sedang</option>
-                      <option value="Rendah">Rendah</option>
-                    </select>
-                    <select
-                      aria-label="Status"
-                      value={item.status}
-                      onChange={(e) =>
-                        onUpdate(item.id, { status: e.target.value as BenahiStatus })
-                      }
-                      className="text-xs font-medium text-slate-700 rounded-md border border-slate-200 px-2 py-1.5 bg-white outline-none focus:border-brand-600"
-                    >
-                      <option value="Direncanakan">Direncanakan</option>
-                      <option value="Berjalan">Berjalan</option>
-                      <option value="Selesai">Selesai</option>
-                    </select>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                    )
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            /* Tampilan Kartu Layar Kecil: nol scroll horizontal di ponsel */
+            <div className="space-y-3">
+              {enrichedOrderedItems.map(
+                ({ item, skor, satuan, statusLabel, effectivePrioritas, codeInfo }, idx) => (
+                  <BenahiMobileCard
+                    key={item.id}
+                    item={item}
+                    idx={idx}
+                    skor={skor}
+                    satuan={satuan}
+                    statusLabel={statusLabel}
+                    effectivePrioritas={effectivePrioritas}
+                    indentDepth={codeInfo ? Math.min(2, codeInfo.depth) : 0}
+                    connected={isItemConnected(item)}
+                    kamusArkas={kamusArkas}
+                    kamusBarang={kamusBarang}
+                    onUpdate={onUpdate}
+                    onDelete={onDelete}
+                    onSendPriority={onSendPriority}
+                    onSelectInspirasiOption={handleSelectInspirasiOption}
+                    onSaveInspirasiText={handleSaveInspirasiText}
+                  />
+                )
+              )}
+            </div>
+          )}
         </>
       )}
     </div>

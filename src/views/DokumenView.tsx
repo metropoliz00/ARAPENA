@@ -40,7 +40,6 @@ import { buildDokumenStats, formatListId } from '../utils/dokumenStats';
 import { FormattedCellText, resolveSelectedInspirasi } from '../components/FormattedCellText';
 import { ScaledPrintPage } from '../components/ScaledPrintPage';
 import { buildPbdDocumentFilename, printWithDocumentName } from '../utils/printUtils';
-import { exportPbdVectorPdf } from '../utils/pdfExporter';
 import { splitPenjelasanSteps, stripBiayaTag } from './RkjmView';
 
 function CoverEmblem({
@@ -522,10 +521,6 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900">Dokumen Laporan PBD Lengkap</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Format laporan resmi A4 (Sampul, Kata Pengantar, Daftar Isi, BAB I–IX, analisis
-              deskriptif, serta lampiran tabel Landscape).
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
@@ -570,6 +565,7 @@ export function DokumenView({ state, kamusArkas, onNavigate }: DokumenViewProps)
                 setPdfStatus('Menyiapkan PDF...');
                 try {
                   const filename = buildPbdDocumentFilename(school.npsn, school.name, tahun);
+                  const { exportPbdVectorPdf } = await import('../utils/pdfExporter');
                   const res = await exportPbdVectorPdf({
                     state,
                     kamusArkas,

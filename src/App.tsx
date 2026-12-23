@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AdminSchool,
   AdminSettings,
@@ -104,24 +104,53 @@ import {
 } from './components/Modals';
 import { DashboardView } from './views/DashboardView';
 import { SekolahView } from './views/SekolahView';
-import { UploadView } from './views/UploadView';
-import { AnalisisView } from './views/AnalisisView';
 import { BenahiView } from './views/BenahiView';
 import { RkjmView } from './views/RkjmView';
 import { RkjpView } from './views/RkjpView';
 import { RktView } from './views/RktView';
 import { ArkasView } from './views/ArkasView';
-import { LaporanView } from './views/LaporanView';
-import { LaporanRaporView } from './views/LaporanRaporView';
-import { DokumenView } from './views/DokumenView';
-import { CadanganView } from './views/CadanganView';
-import {
-  AdminMonitoringView,
-  AdminPengaturanView,
-  AdminSekolahView,
-} from './views/AdminViews';
-import { AdminArkasView } from './views/AdminArkasView';
-import { AdminBarangView } from './views/AdminBarangView';
+
+const UploadView = lazy(() =>
+  import('./views/UploadView').then((m) => ({ default: m.UploadView }))
+);
+const AnalisisView = lazy(() =>
+  import('./views/AnalisisView').then((m) => ({ default: m.AnalisisView }))
+);
+const LaporanView = lazy(() =>
+  import('./views/LaporanView').then((m) => ({ default: m.LaporanView }))
+);
+const LaporanRaporView = lazy(() =>
+  import('./views/LaporanRaporView').then((m) => ({ default: m.LaporanRaporView }))
+);
+const DokumenView = lazy(() =>
+  import('./views/DokumenView').then((m) => ({ default: m.DokumenView }))
+);
+const CadanganView = lazy(() =>
+  import('./views/CadanganView').then((m) => ({ default: m.CadanganView }))
+);
+const AdminSekolahView = lazy(() =>
+  import('./views/AdminViews').then((m) => ({ default: m.AdminSekolahView }))
+);
+const AdminMonitoringView = lazy(() =>
+  import('./views/AdminViews').then((m) => ({ default: m.AdminMonitoringView }))
+);
+const AdminPengaturanView = lazy(() =>
+  import('./views/AdminViews').then((m) => ({ default: m.AdminPengaturanView }))
+);
+const AdminArkasView = lazy(() =>
+  import('./views/AdminArkasView').then((m) => ({ default: m.AdminArkasView }))
+);
+const AdminBarangView = lazy(() =>
+  import('./views/AdminBarangView').then((m) => ({ default: m.AdminBarangView }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+      Memuat halaman...
+    </div>
+  );
+}
 
 const STATE_KEY = 'arapena_state_v2';
 const AUTH_KEY = 'arapena_logged_in';
@@ -486,6 +515,30 @@ export default function App() {
 
   const autoSyncTimer = useRef<number | null>(null);
   const isFirstRender = useRef(true);
+  const latestStateRef = useRef<AppState>(state);
+  latestStateRef.current = state;
+  const localPersistTimer = useRef<number | null>(null);
+  const isFirstPersist = useRef(true);
+
+  const mergedKamusArkas = useMemo(() => {
+    return customKamusArkas.length > 0 ? customKamusArkas : KAMUS_KODE_ARKAS;
+  }, [customKamusArkas]);
+
+  const mergedKamusBarang = useMemo(() => {
+    return customKamusBarang.length > 0 ? customKamusBarang : KAMUS_KODE_BARANG;
+  }, [customKamusBarang]);
+
+  const persistStateNow = useCallback((target?: AppState) => {
+    if (localPersistTimer.current) {
+      window.clearTimeout(localPersistTimer.current);
+      localPersistTimer.current = null;
+    }
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(target || latestStateRef.current));
+    } catch {
+      // Ignore quota errors
+    }
+  }, []);
 
   const notify = useCallback(
     (message: string, type: ToastItem['type'] = 'success') => {
@@ -498,14 +551,40 @@ export default function App() {
     []
   );
 
-  // Simpan otomatis ke localStorage
+  // Simpan otomatis ke localStorage secara debounced agar klik/input tetap ringan
   useEffect(() => {
-    try {
-      localStorage.setItem(STATE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore quota errors
+    if (isFirstPersist.current) {
+      isFirstPersist.current = false;
+      return;
     }
+    if (localPersistTimer.current) {
+      window.clearTimeout(localPersistTimer.current);
+    }
+    localPersistTimer.current = window.setTimeout(() => {
+      localPersistTimer.current = null;
+      try {
+        localStorage.setItem(STATE_KEY, JSON.stringify(latestStateRef.current));
+      } catch {
+        // Ignore quota errors
+      }
+    }, 450);
   }, [state]);
+
+  // Pastikan perubahan tertunda langsung tersimpan saat halaman ditutup atau pindah tab
+  useEffect(() => {
+    const flushPending = () => {
+      if (localPersistTimer.current) {
+        persistStateNow();
+      }
+    };
+    window.addEventListener('pagehide', flushPending);
+    window.addEventListener('beforeunload', flushPending);
+    return () => {
+      flushPending();
+      window.removeEventListener('pagehide', flushPending);
+      window.removeEventListener('beforeunload', flushPending);
+    };
+  }, [persistStateNow]);
 
   // Sinkronisasi favicon browser web sesuai dengan logo aktif di sidebar masing-masing
   useEffect(() => {
@@ -954,7 +1033,6 @@ export default function App() {
       syncUrlToPage(allowedPage, true);
       return;
     }
-    syncUrlToPage(allowedPage, true);
     const meta = PAGE_META[allowedPage];
     document.title = meta ? `${meta.title} — ARAPENA` : 'ARAPENA - Analisis Rapor Pendidikan';
   }, [loggedIn, activePage, state.school.role]);
@@ -977,20 +1055,24 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [loggedIn, state.school]);
 
-  const handleNavigate = (page: PageId) => {
-    if (page === 'upload' && !isSchoolProfileComplete(state.school)) {
-      const missing = getMissingSchoolFields(state.school);
-      notify(
-        `Menu Upload Rapor terkunci. Lengkapi Profil Sekolah terlebih dahulu (${missing.join(', ')}).`,
-        'warning'
-      );
-      navigateToPage('sekolah');
+  const handleNavigate = useCallback(
+    (page: PageId) => {
+      const currentSchool = latestStateRef.current.school;
+      if (page === 'upload' && !isSchoolProfileComplete(currentSchool)) {
+        const missing = getMissingSchoolFields(currentSchool);
+        notify(
+          `Menu Upload Rapor terkunci. Lengkapi Profil Sekolah terlebih dahulu (${missing.join(', ')}).`,
+          'warning'
+        );
+        navigateToPage('sekolah');
+        setSidebarOpen(false);
+        return;
+      }
+      navigateToPage(page);
       setSidebarOpen(false);
-      return;
-    }
-    navigateToPage(page);
-    setSidebarOpen(false);
-  };
+    },
+    [navigateToPage, notify]
+  );
 
   // School handlers
   const handleSaveSchool = (updated: SchoolProfile) => {
@@ -1108,20 +1190,23 @@ export default function App() {
     notify('Program Benahi ditambahkan.');
   };
 
-  const handleBulkSetBenahiBiaya = (mode: BenahiBiayaMode) => {
-    updateState((prev) => ({
-      ...prev,
-      benahi: prev.benahi.map((b) => ({ ...b, pilihanBiaya: mode })),
-      benahiSaved: false,
-    }));
-    const label =
-      mode === 'Berbiaya'
-        ? 'Berbiaya saja'
-        : mode === 'Tidak Berbiaya'
-          ? 'Tidak Berbiaya saja'
-          : 'Keduanya (Berbiaya & Tidak Berbiaya)';
-    notify(`Skema biaya semua Program Benahi diatur ke ${label}.`, 'info');
-  };
+  const handleBulkSetBenahiBiaya = useCallback(
+    (mode: BenahiBiayaMode) => {
+      updateState((prev) => ({
+        ...prev,
+        benahi: prev.benahi.map((b) => ({ ...b, pilihanBiaya: mode })),
+        benahiSaved: false,
+      }));
+      const label =
+        mode === 'Berbiaya'
+          ? 'Berbiaya saja'
+          : mode === 'Tidak Berbiaya'
+            ? 'Tidak Berbiaya saja'
+            : 'Keduanya (Berbiaya & Tidak Berbiaya)';
+      notify(`Skema biaya semua Program Benahi diatur ke ${label}.`, 'info');
+    },
+    [updateState, notify]
+  );
 
   const handleSaveBenahi = () => {
     if (!state.benahi.length) {
@@ -1151,28 +1236,35 @@ export default function App() {
     return set;
   }, [state.rkjm, state.rkjp, state.rkt]);
 
-  const handleUpdateBenahi = (id: number, patch: Partial<BenahiItem>) => {
-    updateState((prev) => ({
-      ...prev,
-      benahi: prev.benahi.map((b) => (b.id === id ? { ...b, ...patch } : b)),
-      benahiSaved: false,
-    }));
-  };
+  const handleUpdateBenahi = useCallback(
+    (id: number, patch: Partial<BenahiItem>) => {
+      updateState((prev) => ({
+        ...prev,
+        benahi: prev.benahi.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+        benahiSaved: false,
+      }));
+    },
+    [updateState]
+  );
 
-  const handleDeleteBenahi = (id: number) => {
-    updateState((prev) => ({
-      ...prev,
-      benahi: prev.benahi.filter((b) => b.id !== id),
-      benahiSaved: false,
-    }));
-    notify('Program Benahi dihapus.', 'info');
-  };
+  const handleDeleteBenahi = useCallback(
+    (id: number) => {
+      updateState((prev) => ({
+        ...prev,
+        benahi: prev.benahi.filter((b) => b.id !== id),
+        benahiSaved: false,
+      }));
+      notify('Program Benahi dihapus.', 'info');
+    },
+    [updateState, notify]
+  );
 
-  const pushBenahiItemsToPipeline = (benahiItems: BenahiItem[], label?: string) => {
-    if (!benahiItems.length) {
-      notify('Belum ada indikator prioritas untuk dikirim.', 'info');
-      return;
-    }
+  const pushBenahiItemsToPipeline = useCallback(
+    (benahiItems: BenahiItem[], label?: string) => {
+      if (!benahiItems.length) {
+        notify('Belum ada indikator prioritas untuk dikirim.', 'info');
+        return;
+      }
 
     let rkjmAdded = 0;
     let rkjpAdded = 0;
@@ -1397,11 +1489,14 @@ export default function App() {
         'info'
       );
     }
-  };
+  }, [mergedKamusArkas, mergedKamusBarang, updateState, notify]);
 
-  const handleSendBenahiPriority = (item: BenahiItem) => {
-    pushBenahiItemsToPipeline([item], `Indikator "${item.indikator}"`);
-  };
+  const handleSendBenahiPriority = useCallback(
+    (item: BenahiItem) => {
+      pushBenahiItemsToPipeline([item], `Indikator "${item.indikator}"`);
+    },
+    [pushBenahiItemsToPipeline]
+  );
 
   const handleSendAllHighPriorityBenahi = () => {
     const allInds = [...(state.laporanRapor || []), ...state.indicators];
@@ -1599,16 +1694,8 @@ export default function App() {
     notify('Baris RKT dihapus.', 'info');
   };
 
-  const mergedKamusArkas = useMemo(() => {
-    return customKamusArkas.length > 0 ? customKamusArkas : KAMUS_KODE_ARKAS;
-  }, [customKamusArkas]);
-
-  const mergedKamusBarang = useMemo(() => {
-    return customKamusBarang.length > 0 ? customKamusBarang : KAMUS_KODE_BARANG;
-  }, [customKamusBarang]);
-
   // Sinkronisasi otomatis kegiatan RKT & ARKAS dengan referensi Kode ARKAS, Rekening, dan Kode Barang
-  // (tanpa tombol manual; di-debounce agar tidak mengganggu pengguna saat sedang mengetik)
+  // (hanya dijadwalkan jika referensi berubah atau ada kolom yang belum terisi)
   const lastRefVersionRef = useRef<{ arkas: KamusArkasItem[]; barang: KamusBarangItem[] } | null>(null);
   useEffect(() => {
     if (!state.rkt.length && !state.arkas.length) {
@@ -1619,6 +1706,29 @@ export default function App() {
     const refChanged =
       lastRefVersionRef.current?.arkas !== mergedKamusArkas ||
       lastRefVersionRef.current?.barang !== mergedKamusBarang;
+
+    const hasMissingRkt = state.rkt.some(
+      (r) =>
+        r.biaya === 'Ya' &&
+        (!r.kodeArkas?.trim() ||
+          !r.kegiatanArkas?.trim() ||
+          !r.kodeBarang?.trim() ||
+          !r.rekeningBelanja?.trim() ||
+          !r.standarKode ||
+          !r.namaSnp?.trim())
+    );
+    const hasMissingArkas = state.arkas.some(
+      (a) =>
+        !a.kodeArkas?.trim() ||
+        !a.kegiatanArkas?.trim() ||
+        !a.kodeBarang?.trim() ||
+        !a.rekeningBelanja?.trim() ||
+        !a.standarKode
+    );
+
+    if (!refChanged && !hasMissingRkt && !hasMissingArkas) {
+      return;
+    }
 
     const timer = window.setTimeout(() => {
       lastRefVersionRef.current = { arkas: mergedKamusArkas, barang: mergedKamusBarang };
@@ -1666,7 +1776,7 @@ export default function App() {
           arkas: arkasChanged ? nextArkas : prev.arkas,
         }));
       }
-    }, 600);
+    }, 900);
 
     return () => window.clearTimeout(timer);
   }, [state.rkt, state.arkas, mergedKamusArkas, mergedKamusBarang, updateState]);
@@ -2570,10 +2680,8 @@ export default function App() {
           onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
         />
 
-        <main
-          key={activePage}
-          className="flex-1 min-w-0 px-3 pt-4 pb-6 sm:px-4 sm:pt-5 sm:pb-8 w-full max-w-none print-container page-transition"
-        >
+        <main className="flex-1 min-w-0 px-3 pt-4 pb-6 sm:px-4 sm:pt-5 sm:pb-8 w-full max-w-none print-container">
+          <Suspense fallback={<ViewFallback />}>
           {activePage === 'dashboard' && (
             <DashboardView
               state={state}
@@ -2794,6 +2902,7 @@ export default function App() {
               onSave={handleSaveAdminSettings}
             />
           )}
+          </Suspense>
         </main>
 
         <footer className="no-print border-t border-slate-200 bg-white/80 px-3 sm:px-4 pt-3.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:py-3.5 text-center text-xs text-slate-500">
@@ -2801,54 +2910,64 @@ export default function App() {
         </footer>
       </div>
 
-      {/* Modals */}
-      <KamusIndikatorModal open={kamusIndOpen} onClose={() => setKamusIndOpen(false)} />
+      {/* Modals: hanya dipasang saat terbuka agar tidak membebani render utama */}
+      {kamusIndOpen && (
+        <KamusIndikatorModal open={kamusIndOpen} onClose={() => setKamusIndOpen(false)} />
+      )}
 
-      <KamusArkasModal
-        open={kamusArkasOpen}
-        tahun={state.adminSettings.tahun || '2026'}
-        items={mergedKamusArkas}
-        kamusBarang={mergedKamusBarang}
-        customCount={customKamusArkas.length}
-        context={arkasPickerContext}
-        onClose={() => {
-          setKamusArkasOpen(false);
-          setArkasPickerTarget(null);
-        }}
-        onSelect={arkasPickerTarget ? handleSelectKamusArkas : undefined}
-        onImportExcel={handleImportKamusArkas}
-        onResetCustom={() => void handleResetKamusArkas()}
-        onImportError={(msg) => notify(msg, 'error')}
-      />
+      {kamusArkasOpen && (
+        <KamusArkasModal
+          open={kamusArkasOpen}
+          tahun={state.adminSettings.tahun || '2026'}
+          items={mergedKamusArkas}
+          kamusBarang={mergedKamusBarang}
+          customCount={customKamusArkas.length}
+          context={arkasPickerContext}
+          onClose={() => {
+            setKamusArkasOpen(false);
+            setArkasPickerTarget(null);
+          }}
+          onSelect={arkasPickerTarget ? handleSelectKamusArkas : undefined}
+          onImportExcel={handleImportKamusArkas}
+          onResetCustom={() => void handleResetKamusArkas()}
+          onImportError={(msg) => notify(msg, 'error')}
+        />
+      )}
 
-      <KamusBarangModal
-        open={kamusBarangOpen}
-        tahun={state.adminSettings.tahun || '2026'}
-        items={mergedKamusBarang}
-        kamusArkas={mergedKamusArkas}
-        customCount={customKamusBarang.length}
-        context={barangPickerContext}
-        onClose={() => {
-          setKamusBarangOpen(false);
-          setBarangPickerTarget(null);
-        }}
-        onSelect={barangPickerTarget ? handleSelectKamusBarang : undefined}
-        onImportExcel={handleImportKamusBarang}
-        onResetCustom={() => void handleResetKamusBarang()}
-        onImportError={(msg) => notify(msg, 'error')}
-      />
+      {kamusBarangOpen && (
+        <KamusBarangModal
+          open={kamusBarangOpen}
+          tahun={state.adminSettings.tahun || '2026'}
+          items={mergedKamusBarang}
+          kamusArkas={mergedKamusArkas}
+          customCount={customKamusBarang.length}
+          context={barangPickerContext}
+          onClose={() => {
+            setKamusBarangOpen(false);
+            setBarangPickerTarget(null);
+          }}
+          onSelect={barangPickerTarget ? handleSelectKamusBarang : undefined}
+          onImportExcel={handleImportKamusBarang}
+          onResetCustom={() => void handleResetKamusBarang()}
+          onImportError={(msg) => notify(msg, 'error')}
+        />
+      )}
 
-      <AddBenahiModal
-        open={addBenahiOpen}
-        onClose={() => setAddBenahiOpen(false)}
-        onSave={handleAddBenahi}
-      />
+      {addBenahiOpen && (
+        <AddBenahiModal
+          open={addBenahiOpen}
+          onClose={() => setAddBenahiOpen(false)}
+          onSave={handleAddBenahi}
+        />
+      )}
 
-      <AddSchoolModal
-        open={addSchoolOpen}
-        onClose={() => setAddSchoolOpen(false)}
-        onSave={handleAddAdminSchool}
-      />
+      {addSchoolOpen && (
+        <AddSchoolModal
+          open={addSchoolOpen}
+          onClose={() => setAddSchoolOpen(false)}
+          onSave={handleAddAdminSchool}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 
 export const A4_PORTRAIT_PX = { width: 794, minHeight: 1123 };
 export const A4_LANDSCAPE_PX = { width: 1123, minHeight: 794 };
@@ -21,7 +21,7 @@ interface ScaledPrintPageProps {
  * diskalakan otomatis di layar agar bentuk utuhnya mudah dilihat tanpa memotong teks,
  * namun sepenuhnya kembali ke ukuran cetak asli saat window.print().
  */
-export function ScaledPrintPage({
+export const ScaledPrintPage = memo(function ScaledPrintPage({
   orientation,
   isFirst = false,
   isCover = false,
@@ -129,4 +129,4 @@ export function ScaledPrintPage({
       </div>
     </section>
   );
-}
+});
