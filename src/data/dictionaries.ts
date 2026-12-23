@@ -151,7 +151,7 @@ export const PAGE_META: Record<PageId, { title: string; subtitle: string }> = {
   },
   'admin-arkas': {
     title: 'Referensi Kode ARKAS',
-    subtitle: 'Daftar referensi kode kegiatan ARKAS berdasarkan SNP dan komponen',
+    subtitle: 'Tabel referensi lengkap Kode Baru, SNP Baru, Komponen Baru, dan Uraian Kegiatan Baru',
   },
   'admin-barang': {
     title: 'Kode Barang Modal & Jasa',
@@ -164,34 +164,44 @@ export const PAGE_META: Record<PageId, { title: string; subtitle: string }> = {
 };
 
 export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
-  // Standar Kompetensi Lulusan (01)
+  // 01. Standar Kompetensi Lulusan (SKL)
   { kode: '01.02.01', snp: 'SKL', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Pengembangan program budaya baca dan pengayaan literasi untuk meningkatkan kompetensi lulusan' },
+  { kode: '01.02.02', snp: 'SKL', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Pelaksanaan program literasi membaca, menulis, dan bercerita di perpustakaan atau sudut baca kelas' },
   { kode: '01.02.03', snp: 'SKL', komponen: 'Pengembangan Kompetensi Lulusan', jenis: 'Jasa', uraian: 'Pengadaan bahan pengayaan capaian kompetensi lulusan (literasi, numerasi, dan karakter)' },
   { kode: '01.03.01', snp: 'SKL', komponen: 'Pengembangan Kompetensi Lulusan', jenis: 'Jasa', uraian: 'Pelaksanaan program bimbingan belajar, pengayaan, dan persiapan asesmen akhir peserta didik' },
   { kode: '01.03.02', snp: 'SKL', komponen: 'Pengembangan Kompetensi Lulusan', jenis: 'Jasa', uraian: 'Pelaksanaan kegiatan pembinaan karakter, Profil Pelajar Pancasila, dan prestasi akademik/non-akademik lulusan' },
   { kode: '01.03.03', snp: 'SKL', komponen: 'Pengembangan Kompetensi Lulusan', jenis: 'Jasa', uraian: 'Pelaksanaan klinik membaca, berhitung, dan pendampingan khusus peserta didik' },
+  { kode: '01.03.04', snp: 'SKL', komponen: 'Pengembangan Kompetensi Lulusan', jenis: 'Jasa', uraian: 'Pelaksanaan kegiatan penguatan kompetensi numerasi dan literasi sains peserta didik' },
+  { kode: '01.04.01', snp: 'SKL', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Pelaksanaan asesmen awal, pemetaan bakat-minat, dan diagnosis kesiapan kompetensi lulusan' },
+  { kode: '01.04.02', snp: 'SKL', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Pelaksanaan uji coba asesmen kompetensi dan evaluasi capaian standar kelulusan' },
 
-  // Standar Isi (02)
+  // 02. Standar Isi
   { kode: '02.02.01', snp: 'Isi', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Kegiatan pemberdayaan perpustakaan terutama untuk pengembangan minat baca peserta didik' },
-  { kode: '02.03.01', snp: 'Isi', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyusunan Kurikulum' },
-  { kode: '02.03.02', snp: 'Isi', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyusunan kurikulum kompetensi keahlian' },
-  { kode: '02.06.01', snp: 'Isi', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Kegiatan diskusi kolaborasi pengembangan RPP dalam Komunitas Belajar (termasuk KKG/MGMP/MGMPS/MGPMPK)' },
+  { kode: '02.02.02', snp: 'Isi', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Penyusunan katalog, klasifikasi, dan pemetaan bahan bacaan pendukung kurikulum satuan pendidikan' },
+  { kode: '02.03.01', snp: 'Isi', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyusunan Kurikulum Satuan Pendidikan (KSP/KOSP)' },
+  { kode: '02.03.02', snp: 'Isi', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyusunan kurikulum kompetensi keahlian dan muatan lokal' },
+  { kode: '02.03.03', snp: 'Isi', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyusunan perangkat ajar, alur tujuan pembelajaran (ATP), dan modul ajar kurikulum' },
+  { kode: '02.03.04', snp: 'Isi', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyusunan program pembelajaran berdiferensiasi dan layanan pendidikan inklusif' },
+  { kode: '02.06.01', snp: 'Isi', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Kegiatan diskusi kolaborasi pengembangan RPP/Modul Ajar dalam Komunitas Belajar (termasuk KKG/MGMP/MGMPS/MGPMPK)' },
+  { kode: '02.06.02', snp: 'Isi', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Penyelarasan dan telaah dokumen kurikulum satuan pendidikan bersama tim pengembang kurikulum' },
 
-  // Standar Proses (03)
-  { kode: '03.01.01', snp: 'Proses', komponen: 'Penerimaan Peserta Didik Baru', jenis: 'Jasa', uraian: 'Pelaksanaan Pendaftaran Peserta Didik Baru (PPDB)' },
+  // 03. Standar Proses
+  { kode: '03.01.01', snp: 'Proses', komponen: 'Penerimaan Peserta Didik Baru', jenis: 'Jasa', uraian: 'Pelaksanaan Pendaftaran Peserta Didik Baru (PPDB/SPMB)' },
   { kode: '03.01.02', snp: 'Proses', komponen: 'Penerimaan Peserta Didik Baru', jenis: 'Jasa', uraian: 'Pendataan ulang bagi Peserta Didik lama' },
-  { kode: '03.01.03', snp: 'Proses', komponen: 'Penerimaan Peserta Didik Baru', jenis: 'Jasa', uraian: 'Pelaksanaan kegiatan orientasi siswa baru yang bersifat akademik dan pengenalan lingkungan tanpa kekerasan' },
+  { kode: '03.01.03', snp: 'Proses', komponen: 'Penerimaan Peserta Didik Baru', jenis: 'Jasa', uraian: 'Pelaksanaan kegiatan orientasi siswa baru yang bersifat akademik dan pengenalan lingkungan tanpa kekerasan (MPLS)' },
   { kode: '03.02.01', snp: 'Proses', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Pelaksanaan kegiatan publikasi berkala sekolah (Majalah Sekolah, Majalah Dinding)' },
   { kode: '03.02.02', snp: 'Proses', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Pembelian Buku Lembar Kerja Siswa' },
   { kode: '03.02.03', snp: 'Proses', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Penyediaan atau pembiayaan langganan platform perpustakaan digital' },
   { kode: '03.03.01', snp: 'Proses / PTK', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyusunan Silabus / Tujuan Pembelajaran' },
   { kode: '03.03.02', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pengembangan Kegiatan Literasi dan Numerasi' },
+  { kode: '03.03.03', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pelaksanaan kegiatan pembelajaran intrakurikuler dan kokurikuler mata pelajaran' },
   { kode: '03.03.04', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pengembangan pembelajaran berbasis projek (termasuk P5)' },
   { kode: '03.03.05', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyelenggaraan Perbaikan/Pengayaan (Remedial)' },
   { kode: '03.03.06', snp: 'Proses / PTK', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pelaksanaan Ekstrakurikuler Kepramukaan' },
   { kode: '03.03.07', snp: 'Proses / PTK', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pelaksanaan Kegiatan Ekstrakurikuler (di luar Kepramukaan)' },
   { kode: '03.03.08', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Program Pembinaan Kesiswaan dan Kepemimpinan Siswa' },
-  { kode: '03.03.10', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pengembangan program pencegahan dan penanganan kekerasan di satuan pendidikan (termasuk Program Roots)' },
+  { kode: '03.03.09', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pelaksanaan program pembinaan seni, budaya, olahraga, dan bakat minat peserta didik' },
+  { kode: '03.03.10', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Pengembangan program pencegahan dan penanganan kekerasan di satuan pendidikan (termasuk Program Roots/TPPK)' },
   { kode: '03.03.11', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penerapan Program Pencegahan Perundungan' },
   { kode: '03.03.12', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Penyelenggaraan pencegahan penyalahgunaan narkoba, miras, merokok, dan HIV AIDS' },
   { kode: '03.03.13', snp: 'Proses', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Konsultasi peningkatan mutu pendidikan (Konsultan & Psikolog)' },
@@ -208,8 +218,9 @@ export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
   { kode: '03.04.02', snp: 'Proses', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Pelaksanaan Evaluasi kegiatan ekstrakurikuler' },
   { kode: '03.05.01', snp: 'Proses', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Kegiatan koordinasi dan pelaporan untuk mendukung Program Prioritas Pusat (PIP, BOSP, Sekolah Penggerak, dll.)' },
   { kode: '03.05.02', snp: 'Proses', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Penyelenggaraan UKS, penyediaan alat peralatan UKS dan bahan/obat-obatan penunjang kesehatan sekolah' },
+  { kode: '03.05.03', snp: 'Proses', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Penyelenggaraan gerakan sekolah sehat dan pembiasaan perilaku hidup bersih dan sehat (PHBS)' },
 
-  // Standar PTK (04)
+  // 04. Standar Pendidik dan Tenaga Kependidikan (PTK)
   { kode: '04.06.01', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Pelaksanaan kegiatan komunitas belajar di satuan pendidikan' },
   { kode: '04.06.02', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Kegiatan Komunitas Belajar antar sekolah (termasuk KKG, MGMP, MGMPS, MGMPK, KKKS, atau MKKS)' },
   { kode: '04.06.03', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Pengembangan diri guru dan tenaga kependidikan materi lain di luar GTK' },
@@ -219,10 +230,13 @@ export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
   { kode: '04.06.07', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Pembinaan dan Peningkatan Kompetensi Tenaga Pelaksana Sekolah (Ekstrakurikuler, TU, Lab, Perpustakaan, UKS)' },
   { kode: '04.06.08', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Fasilitasi kepesertaan Guru dalam berbagai kegiatan prestasi guru' },
   { kode: '04.06.09', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Kegiatan Magang Guru di Sekolah Lain' },
+  { kode: '04.06.10', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Pelaksanaan in-house training (IHT) peningkatan mutu pembelajaran bagi pendidik' },
   { kode: '04.06.11', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk keterlibatan orangtua/wali dan masyarakat dalam pembelajaran' },
   { kode: '04.06.12', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk pengelolaan lingkungan pembelajaran yang aman dan nyaman' },
   { kode: '04.06.13', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk memperkuat numerasi' },
   { kode: '04.06.14', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk memperkuat literasi' },
+  { kode: '04.06.15', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk memahami karakteristik peserta didik berkebutuhan khusus (pendidikan inklusif)' },
+  { kode: '04.06.16', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi PTK dalam pemanfaatan teknologi informasi dan platform pembelajaran digital' },
   { kode: '04.06.22', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk memahami konten pembelajaran dan cara mengajarkannya' },
   { kode: '04.06.23', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk memahami Kurikulum dan cara menggunakannya' },
   { kode: '04.06.24', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru untuk pengembangan diri melalui kebiasaan refleksi' },
@@ -242,7 +256,7 @@ export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
   { kode: '04.06.45', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru tentang komitmen dan nilai-nilai kebangsaan' },
   { kode: '04.06.46', snp: 'PTK', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Peningkatan Kompetensi Guru tentang sikap inklusif, toleran, dan kesetaraan gender (termasuk disabilitas)' },
 
-  // Standar Sarpras (05)
+  // 05. Standar Sarana dan Prasarana (Sarpras)
   { kode: '05.02.01', snp: 'Sarpras', komponen: 'Pengembangan Perpustakaan', jenis: 'Jasa', uraian: 'Pemeliharaan buku/koleksi perpustakaan' },
   { kode: '05.02.02', snp: 'Sarpras', komponen: 'Pengembangan Perpustakaan', jenis: 'Modal', uraian: 'Pengadaan buku/koleksi perpustakaan (selain buku teks, pengayaan, dan referensi)' },
   { kode: '05.02.03', snp: 'Sarpras', komponen: 'Pengembangan Perpustakaan', jenis: 'Modal', uraian: 'Pengadaan Buku Teks Utama/Pendamping Peserta Didik' },
@@ -264,10 +278,12 @@ export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
   { kode: '05.08.12', snp: 'Sarpras', komponen: 'Pemeliharaan Sarpras Sekolah', jenis: 'Jasa', uraian: 'Tindakan tanggap darurat dampak bencana' },
   { kode: '05.09.01', snp: 'Sarpras', komponen: 'Alat multimedia pembelajaran', jenis: 'Modal', uraian: 'Pengadaan Komputer Desktop/Work-station untuk Pembelajaran, Administrasi dan Perpustakaan' },
   { kode: '05.09.02', snp: 'Sarpras', komponen: 'Alat multimedia pembelajaran', jenis: 'Modal', uraian: 'Pengadaan Komputer Laptop, Notebook untuk Pembelajaran, Administrasi dan Perpustakaan' },
+  { kode: '05.09.03', snp: 'Sarpras', komponen: 'Alat multimedia pembelajaran', jenis: 'Modal', uraian: 'Pengadaan perangkat jaringan internet, router, access point, dan switch pembelajaran' },
   { kode: '05.09.04', snp: 'Sarpras', komponen: 'Alat multimedia pembelajaran', jenis: 'Modal', uraian: 'Pengadaan Printer, Printer+Scanner, dan Scanner' },
   { kode: '05.09.05', snp: 'Sarpras', komponen: 'Alat multimedia pembelajaran', jenis: 'Modal', uraian: 'Pengadaan Proyektor, Layar Proyektor, dan Layar LCD/LED >= 32"' },
+  { kode: '05.09.06', snp: 'Sarpras', komponen: 'Alat multimedia pembelajaran', jenis: 'Modal', uraian: 'Pengadaan perangkat audio visual, kamera pembelajaran, dan papan tulis interaktif' },
 
-  // Standar Pengelolaan (06)
+  // 06. Standar Pengelolaan
   { kode: '06.05.01', snp: 'Pengelolaan', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Penyusunan perencanaan program satuan pendidikan (Visi Misi Sekolah, RKJM, RKT, RKAS)' },
   { kode: '06.05.02', snp: 'Pengelolaan', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Pengembangan dan Pelaksanaan Program Kerja Kepala Sekolah' },
   { kode: '06.05.03', snp: 'Pengelolaan', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Pendataan Dapodik' },
@@ -292,9 +308,10 @@ export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
   { kode: '06.07.08', snp: 'Pengelolaan', komponen: 'Langganan daya dan jasa', jenis: 'Jasa', uraian: 'Pembayaran Retribusi keamanan dan sampah' },
   { kode: '06.07.09', snp: 'Pengelolaan', komponen: 'Langganan daya dan jasa', jenis: 'Jasa', uraian: 'Pembayaran langganan koran dan majalah' },
   { kode: '06.07.10', snp: 'Pengelolaan', komponen: 'Langganan daya dan jasa', jenis: 'Jasa', uraian: 'Sewa genset' },
+  { kode: '06.07.11', snp: 'Pengelolaan', komponen: 'Langganan daya dan jasa', jenis: 'Jasa', uraian: 'Pembayaran langganan domain, hosting, dan aplikasi pengelolaan administrasi sekolah' },
   { kode: '06.07.12', snp: 'Pengelolaan', komponen: 'Langganan daya dan jasa', jenis: 'Jasa', uraian: 'Belanja Sewa Rumah/Gedung/Gudang/Parkir/Tanah' },
 
-  // Standar Pembiayaan (07)
+  // 07. Standar Pembiayaan
   { kode: '07.05.01', snp: 'Pembiayaan', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Bea materai, administrasi bank' },
   { kode: '07.05.02', snp: 'Pembiayaan', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Penggandaan laporan dan/atau surat-menyurat' },
   { kode: '07.05.03', snp: 'Pembiayaan', komponen: 'Administrasi kegiatan sekolah', jenis: 'Jasa', uraian: 'Penyelenggaraan sosialisasi dan pelaporan program, kegiatan hasil-hasil, dan pengelolaan keuangan sekolah' },
@@ -306,7 +323,7 @@ export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
   { kode: '07.12.03', snp: 'Pembiayaan', komponen: 'Pembayaran Honor', jenis: 'Pegawai', uraian: 'Pembayaran Honor tenaga administrasi' },
   { kode: '07.12.04', snp: 'Pembiayaan', komponen: 'Pembayaran Honor', jenis: 'Pegawai', uraian: 'Pembayaran honor Tenaga Penunjang atau pelaksana' },
 
-  // Standar Penilaian (08)
+  // 08. Standar Penilaian
   { kode: '08.03.01', snp: 'Penilaian', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Seleksi Siswa Program Bilingual' },
   { kode: '08.03.02', snp: 'Penilaian', komponen: 'Pelaksanaan pembelajaran & ekstrakurikuler', jenis: 'Jasa', uraian: 'Seleksi Peserta Didik Program Kelas Akselerasi' },
   { kode: '08.04.01', snp: 'Penilaian', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Persiapan, uji coba, simulasi, dan pelaksanaan Asesmen Nasional' },
@@ -319,6 +336,8 @@ export const KAMUS_KODE_ARKAS: KamusArkasItem[] = [
   { kode: '08.04.08', snp: 'Penilaian', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Penyiapan, Uji Coba, dan Pelaksanaan Penilaian/Asesmen Sekolah (termasuk TKA/ASBK)' },
   { kode: '08.04.09', snp: 'Penilaian', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Penyusunan Kriteria Kenaikan Kelas' },
   { kode: '08.04.10', snp: 'Penilaian', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Penyusunan Kompetensi Ketuntasan Minimal' },
+  { kode: '08.04.11', snp: 'Penilaian', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Penyelenggaraan rapat dewan guru penetapan kenaikan kelas dan kelulusan peserta didik' },
+  { kode: '08.04.12', snp: 'Penilaian', komponen: 'Asesmen dan Evaluasi Pembelajaran', jenis: 'Jasa', uraian: 'Penyusunan, pencetakan, dan pengelolaan rapor hasil belajar peserta didik (e-Rapor)' },
   { kode: '08.06.01', snp: 'Penilaian', komponen: 'Pengembangan profesi GTK', jenis: 'Jasa', uraian: 'Fasilitasi pengembangan kompetensi guru melalui diseminasi PSP (IHT, Pelatihan, Penugasan, P5, Workshop)' },
 ];
 

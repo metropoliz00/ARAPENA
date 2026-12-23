@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Download,
   Edit3,
+  FileSpreadsheet,
   Plus,
   RotateCcw,
   Search,
@@ -14,6 +15,7 @@ import {
 import type { JenisBelanja, KamusArkasItem } from '../types/arapena';
 import {
   downloadKamusArkasTemplate,
+  exportKamusArkasExcel,
   parseKamusArkasExcelFile,
   type ParsedKamusArkasResult,
 } from '../utils/excelUtils';
@@ -29,6 +31,17 @@ interface AdminArkasViewProps {
 }
 
 const JENIS_OPTIONS = ['ALL', 'Jasa', 'Modal', 'Pegawai'] as const;
+
+const DEFAULT_SNP_SUGGESTIONS = [
+  'SKL',
+  'Isi',
+  'Proses',
+  'PTK',
+  'Sarpras',
+  'Pengelolaan',
+  'Pembiayaan',
+  'Penilaian',
+];
 
 interface ArkasFormState {
   editIndex: number | null;
@@ -60,6 +73,7 @@ export function AdminArkasView({
   const [query, setQuery] = useState('');
   const [jenis, setJenis] = useState<string>('ALL');
   const [snpFilter, setSnpFilter] = useState<string>('ALL');
+  const [komponenFilter, setKomponenFilter] = useState<string>('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(200);
   const [importing, setImporting] = useState(false);
@@ -70,18 +84,28 @@ export function AdminArkasView({
 
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const { snpOptions, hasSnp, hasKomponen } = useMemo(() => {
-    const unique = new Set<string>();
-    let komponentFound = false;
+  const { snpOptions, komponenOptions, summaryCounts } = useMemo(() => {
+    const uniqueSnp = new Set<string>();
+    const uniqueKomponen = new Set<string>();
+    let jasa = 0;
+    let modal = 0;
+    let pegawai = 0;
     for (const item of items) {
-      if (item.snp?.trim()) unique.add(item.snp.trim());
-      if (item.komponen?.trim()) komponentFound = true;
+      if (item.snp?.trim()) uniqueSnp.add(item.snp.trim());
+      if (item.komponen?.trim()) uniqueKomponen.add(item.komponen.trim());
+      if (item.jenis === 'Modal') modal++;
+      else if (item.jenis === 'Pegawai') pegawai++;
+      else jasa++;
     }
-    const sorted = Array.from(unique).sort((a, b) => a.localeCompare(b, 'id'));
-    return { snpOptions: sorted, hasSnp: sorted.length > 0, hasKomponen: komponentFound };
+    return {
+      snpOptions: Array.from(uniqueSnp).sort((a, b) => a.localeCompare(b, 'id')),
+      komponenOptions: Array.from(uniqueKomponen).sort((a, b) => a.localeCompare(b, 'id')),
+      summaryCounts: { jasa, modal, pegawai },
+    };
   }, [items]);
 
-  const activeSnpFilter = hasSnp && snpOptions.includes(snpFilter) ? snpFilter : 'ALL';
+  const activeSnpFilter = snpOptions.includes(snpFilter) ? snpFilter : 'ALL';
+  const activeKomponenFilter = komponenOptions.includes(komponenFilter) ? komponenFilter : 'ALL';
 
   const indexedFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -89,7 +113,9 @@ export function AdminArkasView({
       .map((item, originalIndex) => ({ item, originalIndex }))
       .filter(({ item }) => {
         if (jenis !== 'ALL' && item.jenis !== jenis) return false;
-        if (activeSnpFilter !== 'ALL' && item.snp !== activeSnpFilter) return false;
+        if (activeSnpFilter !== 'ALL' && (item.snp || '').trim() !== activeSnpFilter) return false;
+        if (activeKomponenFilter !== 'ALL' && (item.komponen || '').trim() !== activeKomponenFilter)
+          return false;
         if (!q) return true;
         return (
           item.kode.toLowerCase().includes(q) ||
@@ -99,7 +125,7 @@ export function AdminArkasView({
           (item.satuan || '').toLowerCase().includes(q)
         );
       });
-  }, [items, query, jenis, activeSnpFilter]);
+  }, [items, query, jenis, activeSnpFilter, activeKomponenFilter]);
 
   const totalPages = Math.max(1, Math.ceil(indexedFiltered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -149,7 +175,7 @@ export function AdminArkasView({
     const komponen = form.komponen.trim();
 
     if (!kode || !uraian) {
-      setFormError('Kode ARKAS dan uraian kegiatan wajib diisi.');
+      setFormError('Kode Baru dan Uraian Kegiatan Baru wajib diisi.');
       return;
     }
 
@@ -203,7 +229,7 @@ export function AdminArkasView({
           <p className="text-xs font-medium text-brand-200">Panel Admin Dinas</p>
           <h2 className="text-xl font-bold mt-1">Referensi Kode ARKAS</h2>
           <p className="text-xs text-brand-100/85 mt-1">
-            Daftar kode kegiatan ARKAS tahun {tahun} berdasarkan SNP dan komponen kegiatan
+            Referensi lengkap Kode Baru, SNP Baru, Komponen Baru, dan Uraian Kegiatan Baru tahun {tahun}
             {customCount > 0 ? ` · ${customCount} kode tersimpan` : ''}
           </p>
         </div>
@@ -216,6 +242,20 @@ export function AdminArkasView({
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah Kode</span>
+          </button>
+          <button
+            type="button"
+            disabled={!indexedFiltered.length}
+            onClick={() =>
+              exportKamusArkasExcel(
+                indexedFiltered.map(({ item }) => item),
+                tahun
+              )
+            }
+            className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold text-xs px-3.5 py-2 rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Export Excel</span>
           </button>
           <button
             type="button"
@@ -270,7 +310,7 @@ export function AdminArkasView({
                   setQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Cari kode ARKAS, SNP, komponen, atau uraian kegiatan..."
+                placeholder="Cari Kode Baru, SNP Baru, Komponen Baru, atau Uraian Kegiatan Baru..."
                 className="w-full pl-9 pr-9 py-2 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:border-brand-600"
               />
               {query && (
@@ -309,17 +349,17 @@ export function AdminArkasView({
                 ))}
               </div>
 
-              {hasSnp && (
+              {snpOptions.length > 0 && (
                 <select
                   value={activeSnpFilter}
                   onChange={(e) => {
                     setSnpFilter(e.target.value);
                     setPage(1);
                   }}
-                  aria-label="Filter SNP"
+                  aria-label="Filter SNP Baru"
                   className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium bg-white text-slate-700 outline-none focus:border-brand-600 max-w-full"
                 >
-                  <option value="ALL">Semua SNP</option>
+                  <option value="ALL">Semua SNP Baru</option>
                   {snpOptions.map((snp) => (
                     <option key={snp} value={snp}>
                       {snp}
@@ -327,21 +367,49 @@ export function AdminArkasView({
                   ))}
                 </select>
               )}
+
+              {komponenOptions.length > 0 && (
+                <select
+                  value={activeKomponenFilter}
+                  onChange={(e) => {
+                    setKomponenFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter Komponen Baru"
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium bg-white text-slate-700 outline-none focus:border-brand-600 max-w-[240px]"
+                >
+                  <option value="ALL">Semua Komponen Baru</option>
+                  {komponenOptions.map((komp) => (
+                    <option key={komp} value={komp}>
+                      {komp}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-            <span>
-              Menampilkan <strong className="text-slate-800">{indexedFiltered.length}</strong> dari{' '}
-              <strong className="text-slate-800">{items.length}</strong> kode ARKAS
-            </span>
-            {(query || jenis !== 'ALL' || activeSnpFilter !== 'ALL') && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                Menampilkan <strong className="text-slate-800">{indexedFiltered.length}</strong> dari{' '}
+                <strong className="text-slate-800">{items.length}</strong> kegiatan ARKAS
+              </span>
+              <span className="hidden sm:inline text-slate-300">|</span>
+              <span className="text-[11px] text-slate-500">
+                Jasa <strong className="text-slate-700">{summaryCounts.jasa}</strong> · Modal{' '}
+                <strong className="text-slate-700">{summaryCounts.modal}</strong> · Pegawai{' '}
+                <strong className="text-slate-700">{summaryCounts.pegawai}</strong>
+              </span>
+            </div>
+            {(query || jenis !== 'ALL' || activeSnpFilter !== 'ALL' || activeKomponenFilter !== 'ALL') && (
               <button
                 type="button"
                 onClick={() => {
                   setQuery('');
                   setJenis('ALL');
                   setSnpFilter('ALL');
+                  setKomponenFilter('ALL');
                   setPage(1);
                 }}
                 className="font-semibold text-brand-700 hover:text-brand-800 cursor-pointer"
@@ -358,11 +426,11 @@ export function AdminArkasView({
             <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
               <tr>
                 <th className="py-3 px-3 w-12 text-center whitespace-nowrap">No</th>
-                <th className="py-3 px-3 whitespace-nowrap">Kode ARKAS</th>
-                {hasSnp && <th className="py-3 px-3 whitespace-nowrap">SNP</th>}
-                {hasKomponen && <th className="py-3 px-3 min-w-[200px]">Komponen</th>}
+                <th className="py-3 px-3 whitespace-nowrap">Kode Baru</th>
+                <th className="py-3 px-3 whitespace-nowrap">SNP Baru</th>
+                <th className="py-3 px-3 min-w-[210px]">Komponen Baru</th>
                 <th className="py-3 px-3 text-center whitespace-nowrap">Jenis</th>
-                <th className="py-3 px-3 min-w-[280px]">Uraian Kegiatan</th>
+                <th className="py-3 px-3 min-w-[300px]">Uraian Kegiatan Baru</th>
                 <th className="py-3 px-3 w-20 text-center whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
@@ -378,16 +446,12 @@ export function AdminArkasView({
                   <td className="py-3 px-3 font-mono font-semibold text-brand-700 tabular-nums whitespace-nowrap">
                     {item.kode}
                   </td>
-                  {hasSnp && (
-                    <td className="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">
-                      {item.snp || <span className="text-slate-300 font-normal">-</span>}
-                    </td>
-                  )}
-                  {hasKomponen && (
-                    <td className="py-3 px-3 text-slate-600 leading-snug">
-                      {item.komponen || <span className="text-slate-300">-</span>}
-                    </td>
-                  )}
+                  <td className="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">
+                    {item.snp || <span className="text-slate-300 font-normal">-</span>}
+                  </td>
+                  <td className="py-3 px-3 text-slate-600 leading-snug">
+                    {item.komponen || <span className="text-slate-300">-</span>}
+                  </td>
                   <td className="py-3 px-3 text-center whitespace-nowrap">
                     <span
                       className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded border ${renderJenisBadge(
@@ -473,15 +537,23 @@ export function AdminArkasView({
                 </div>
               </div>
 
-              <p className="text-xs text-slate-800 leading-relaxed break-words">{item.uraian}</p>
-
-              {(item.snp || item.komponen) && (
-                <p className="text-[11px] text-slate-500">
-                  {item.snp && <strong className="text-slate-700">{item.snp}</strong>}
-                  {item.snp && item.komponen ? ' · ' : ''}
-                  {item.komponen}
+              <div className="text-[11px] text-slate-500 space-y-0.5">
+                <p>
+                  <span className="font-medium text-slate-500">SNP Baru:</span>{' '}
+                  <strong className="text-slate-800">{item.snp || '-'}</strong>
                 </p>
-              )}
+                <p>
+                  <span className="font-medium text-slate-500">Komponen Baru:</span>{' '}
+                  <span className="text-slate-700">{item.komponen || '-'}</span>
+                </p>
+              </div>
+
+              <p className="text-xs text-slate-800 leading-relaxed break-words">
+                <span className="block text-[10.5px] font-medium text-slate-400 mb-0.5">
+                  Uraian Kegiatan Baru
+                </span>
+                {item.uraian}
+              </p>
             </div>
           ))}
           {!indexedFiltered.length && (
@@ -557,7 +629,7 @@ export function AdminArkasView({
           <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-6 animate-fade-in">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-slate-900">
-                {form.editIndex !== null ? 'Edit Kode ARKAS' : 'Tambah Kode ARKAS'}
+                {form.editIndex !== null ? 'Edit Referensi Kode ARKAS' : 'Tambah Referensi Kode ARKAS'}
               </h3>
               <button
                 type="button"
@@ -572,7 +644,7 @@ export function AdminArkasView({
             <form onSubmit={handleFormSubmit} className="space-y-3.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Kode ARKAS *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Kode Baru *</label>
                   <input
                     type="text"
                     value={form.kode}
@@ -600,29 +672,43 @@ export function AdminArkasView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">SNP</label>
+                  <label className="block font-semibold text-slate-700 mb-1">SNP Baru</label>
                   <input
                     type="text"
+                    list="arkas-snp-options"
                     value={form.snp}
                     onChange={(e) => setForm((f) => ({ ...f, snp: e.target.value }))}
                     placeholder="Contoh: Sarpras"
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-brand-600"
                   />
+                  <datalist id="arkas-snp-options">
+                    {Array.from(new Set([...DEFAULT_SNP_SUGGESTIONS, ...snpOptions])).map((s) => (
+                      <option key={s} value={s} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Komponen</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Komponen Baru</label>
                   <input
                     type="text"
+                    list="arkas-komponen-options"
                     value={form.komponen}
                     onChange={(e) => setForm((f) => ({ ...f, komponen: e.target.value }))}
                     placeholder="Pengembangan Perpustakaan"
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-brand-600"
                   />
+                  <datalist id="arkas-komponen-options">
+                    {komponenOptions.map((k) => (
+                      <option key={k} value={k} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Uraian Kegiatan *</label>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Uraian Kegiatan Baru *
+                </label>
                 <textarea
                   rows={3}
                   value={form.uraian}

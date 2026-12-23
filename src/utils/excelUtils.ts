@@ -1855,7 +1855,35 @@ export function exportPbdWorkbook(params: {
   XLSX.writeFile(wb, `Dokumen-PBD-${school.npsn || 'ARAPENA'}-2026.xlsx`);
 }
 
-function normalizeJenisBelanja(raw: string, sheetHint: string): JenisBelanja {
+function inferJenisBelanjaFromArkas(kode: string, uraian: string): JenisBelanja {
+  const cleanKode = (kode || '').trim();
+  const text = (uraian || '').trim().toLowerCase();
+  if (
+    cleanKode.startsWith('07.12.') ||
+    /\b(pembayaran\s*honor|honorarium\s*(guru|pendidik|tenaga\s*kependidikan|tenaga\s*administrasi|tenaga\s*penunjang))\b/i.test(
+      text
+    )
+  ) {
+    return 'Pegawai';
+  }
+  if (
+    cleanKode.startsWith('05.09.') ||
+    /^05\.02\.0[2-5]\b/.test(cleanKode) ||
+    /^05\.08\.0[1246789]\b/.test(cleanKode) ||
+    /^05\.08\.11\b/.test(cleanKode) ||
+    (/\bpengadaan\b/i.test(text) && !/bahan habis pakai|bahan pembelajaran|media pembelajaran/i.test(text))
+  ) {
+    return 'Modal';
+  }
+  return 'Jasa';
+}
+
+function normalizeJenisBelanja(
+  raw: string,
+  sheetHint: string,
+  kodeHint = '',
+  uraianHint = ''
+): JenisBelanja {
   const s = `${raw || ''}`.trim().toLowerCase();
   const h = `${sheetHint || ''}`.trim().toLowerCase();
 
@@ -1884,6 +1912,7 @@ function normalizeJenisBelanja(raw: string, sheetHint: string): JenisBelanja {
 
   if (h.includes('modal') || h.includes('aset')) return 'Modal';
   if (h.includes('pegawai') || h.includes('honor')) return 'Pegawai';
+  if (kodeHint || uraianHint) return inferJenisBelanjaFromArkas(kodeHint, uraianHint);
   return 'Jasa';
 }
 
@@ -1986,7 +2015,8 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
         const kode = findColIdx(
           headers,
           [
-            /\b(kode|kd|id)\s*(arkas|kegiatan|program|sub\s*kegiatan|aktivitas|giat)?/,
+            /\bkode\s*baru\b/,
+            /\b(kode|kd|id)\s*(arkas|kegiatan|program|sub\s*kegiatan|aktivitas|giat)/,
             /^kode$/,
             /^kd$/,
             /^id$/,
@@ -1996,10 +2026,12 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
         const uraian = findColIdx(
           headers,
           [
+            /\buraian\s*(kegiatan\s*)?baru\b/,
             /\buraian(\s*kegiatan|\s*barang|\s*belanja|\s*aktivitas)?/,
             /\bnama\s*(kegiatan|aktivitas|barang|rekening|belanja)/,
             /\bdeskripsi\b/,
             /\bkegiatan\s*arkas\b/,
+            /^kegiatan\s*baru$/,
             /^kegiatan$/,
             /^program$/,
             /\bsub\s*kegiatan\b/,
@@ -2016,8 +2048,9 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
           /^belanja$/,
           /^tipe$/,
         ]);
-        const snp = findColIdx(headers, [/\bsnp\b/, /\bstandar(\s*nasional)?/]);
+        const snp = findColIdx(headers, [/\bsnp\s*baru\b/, /\bsnp\b/, /\bstandar(\s*nasional)?/]);
         const komponen = findColIdx(headers, [
+          /\bkomponen\s*baru\b/,
           /\bsub\s*komponen\b/,
           /\bkomponen(\s*bos|\s*bosp)?/,
           /\bpengembangan\b/,
@@ -2144,7 +2177,7 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
       const hargaParsed =
         bestCols.harga !== -1 ? parseNumericScore(row[bestCols.harga]).skor : undefined;
       const jenisSheetHint = /modal|jasa|pegawai/i.test(sheetName) ? sheetName : file.name;
-      const jenis = normalizeJenisBelanja(rawJenis, jenisSheetHint);
+      const jenis = normalizeJenisBelanja(rawJenis, jenisSheetHint, kode, uraian);
 
       const key = `${jenis}|${kode.toLowerCase()}|${kodeBarangRaw.toLowerCase()}|${uraian.toLowerCase()}|${snp.toLowerCase()}|${komponen.toLowerCase()}`;
       if (!map.has(key)) {
@@ -2206,46 +2239,56 @@ export async function parseKamusArkasExcelFile(file: File): Promise<ParsedKamusA
 export function downloadKamusArkasTemplate(): void {
   const sample = [
     {
-      'Kode ARKAS': '05.02.05',
-      'Kode Barang': '5.2.05.01.01.0003',
-      SNP: 'Sarpras',
-      Komponen: 'Pengembangan Perpustakaan',
+      'Kode Baru': '05.02.05',
+      'SNP Baru': 'Sarpras',
+      'Komponen Baru': 'Pengembangan Perpustakaan',
       'Jenis Belanja': 'Modal',
-      Uraian: 'Pengadaan buku pengayaan dan referensi perpustakaan',
-      Satuan: 'Eksemplar',
+      'Uraian Kegiatan Baru': 'Pengadaan buku pengayaan dan referensi',
     },
     {
-      'Kode ARKAS': '04.06.01',
-      'Kode Barang': '5.1.02.01.01.0052',
-      SNP: 'PTK',
-      Komponen: 'Pengembangan Profesi Guru',
+      'Kode Baru': '04.06.01',
+      'SNP Baru': 'PTK',
+      'Komponen Baru': 'Pengembangan profesi GTK',
       'Jenis Belanja': 'Jasa',
-      Uraian: 'Pelatihan, workshop, dan komunitas belajar guru (KKG)',
-      Satuan: 'Paket',
+      'Uraian Kegiatan Baru': 'Pelaksanaan kegiatan komunitas belajar di satuan pendidikan',
     },
     {
-      'Kode ARKAS': '05.09.02',
-      'Kode Barang': '5.2.02.10.01.0002',
-      SNP: 'Sarpras',
-      Komponen: 'Alat Multimedia Pembelajaran',
+      'Kode Baru': '05.09.02',
+      'SNP Baru': 'Sarpras',
+      'Komponen Baru': 'Alat multimedia pembelajaran',
       'Jenis Belanja': 'Modal',
-      Uraian: 'Pengadaan laptop atau notebook pembelajaran',
-      Satuan: 'Unit',
+      'Uraian Kegiatan Baru':
+        'Pengadaan Komputer Laptop, Notebook untuk Pembelajaran, Administrasi dan Perpustakaan',
     },
     {
-      'Kode ARKAS': '06.05.08',
-      'Kode Barang': '5.1.02.01.01.0024',
-      SNP: 'Pengelolaan',
-      Komponen: 'Administrasi Kegiatan Sekolah',
+      'Kode Baru': '06.05.08',
+      'SNP Baru': 'Pengelolaan',
+      'Komponen Baru': 'Administrasi kegiatan sekolah',
       'Jenis Belanja': 'Jasa',
-      Uraian: 'Pembelian bahan habis pakai (ATK, tinta printer, kertas)',
-      Satuan: 'Paket',
+      'Uraian Kegiatan Baru': 'Pembelian Bahan Habis Pakai (ATK, Tinta Printer, Kabel Ekstension, dsb)',
     },
   ];
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(sample);
+  ws['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 36 }, { wch: 14 }, { wch: 64 }];
   XLSX.utils.book_append_sheet(wb, ws, 'Referensi ARKAS');
   XLSX.writeFile(wb, 'Template-Referensi-Kode-ARKAS.xlsx');
+}
+
+export function exportKamusArkasExcel(items: KamusArkasItem[], tahun = '2026'): void {
+  const rows = items.map((item, idx) => ({
+    No: idx + 1,
+    'Kode Baru': item.kode,
+    'SNP Baru': item.snp || '-',
+    'Komponen Baru': item.komponen || '-',
+    'Jenis Belanja': item.jenis,
+    'Uraian Kegiatan Baru': item.uraian,
+  }));
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{ wch: 6 }, { wch: 14 }, { wch: 16 }, { wch: 38 }, { wch: 14 }, { wch: 70 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Referensi Kode ARKAS');
+  XLSX.writeFile(wb, `Referensi-Kode-ARKAS-${tahun}.xlsx`);
 }
 
 export interface ParsedKamusBarangResult {
