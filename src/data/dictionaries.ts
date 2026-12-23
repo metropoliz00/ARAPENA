@@ -696,7 +696,7 @@ BEGIN
     RETURN jsonb_build_object('ok', FALSE, 'message', 'Akun tidak ditemukan di database.');
   END IF;
   IF NOT v_user.aktif THEN
-    RETURN jsonb_build_object('ok', FALSE, 'message', 'Akun dinonaktifkan oleh Admin Dinas.');
+    RETURN jsonb_build_object('ok', FALSE, 'message', 'Akun belum aktif atau dinonaktifkan oleh Admin Dinas.');
   END IF;
   IF v_user.password_hash <> crypt(p_password, v_user.password_hash) THEN
     RETURN jsonb_build_object('ok', FALSE, 'message', 'Kata sandi salah.');

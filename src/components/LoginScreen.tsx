@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { Clock3, Eye, EyeOff, Info } from 'lucide-react';
 import type { UserRole } from '../types/arapena';
 import { BrandMark } from './BrandMark';
 
-type RegisterResult = boolean | { ok: boolean; message?: string; savedToDb?: boolean };
+type RegisterResult =
+  | boolean
+  | { ok: boolean; message?: string; savedToDb?: boolean; pendingApproval?: boolean };
 
 interface LoginScreenProps {
   schoolLogo?: string;
@@ -40,6 +42,7 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
     role: UserRole;
     username: string;
     savedToDb?: boolean;
+    pendingApproval?: boolean;
     note?: string;
   } | null>(null);
 
@@ -84,6 +87,10 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
       const ok = typeof result === 'boolean' ? result : Boolean(result?.ok);
       const message = typeof result === 'object' ? result?.message : undefined;
       const savedToDb = typeof result === 'object' ? result?.savedToDb : undefined;
+      const pendingApproval =
+        typeof result === 'object' && typeof result?.pendingApproval === 'boolean'
+          ? result.pendingApproval
+          : true;
 
       if (ok) {
         setRegisteredInfo({
@@ -92,6 +99,7 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
           role: regRole,
           username: cleanUsername,
           savedToDb,
+          pendingApproval,
           note: savedToDb === false ? message : undefined,
         });
         setUsername(cleanUsername || cleanNpsn);
@@ -390,27 +398,39 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
           aria-labelledby="register-success-title"
         >
           <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-6 text-center animate-scale-in">
-            <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-              <CheckCircle2 className="w-8 h-8" />
+            <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto mb-3.5">
+              <Clock3 className="w-8 h-8" />
             </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold mb-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Menunggu Konfirmasi Admin Dinas
+            </span>
             <h2
               id="register-success-title"
               className="text-lg font-bold text-slate-900"
             >
-              Pendaftaran Berhasil
+              Pendaftaran Berhasil Dikirim
             </h2>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
               {registeredInfo.savedToDb
-                ? 'Akun Anda telah berhasil disimpan ke database dan siap digunakan untuk masuk ke ARAPENA.'
-                : 'Akun Anda telah dibuat dan siap digunakan untuk masuk ke ARAPENA.'}
+                ? 'Data pendaftaran akun sekolah Anda telah tersimpan di database, namun saat ini berstatus nonaktif dan memerlukan konfirmasi Admin Dinas untuk diaktifkan.'
+                : 'Data pendaftaran akun sekolah Anda telah dibuat, namun saat ini memerlukan konfirmasi Admin Dinas untuk diaktifkan sebelum dapat digunakan masuk.'}
             </p>
+
+            <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2.5 text-[11px] text-blue-900 text-left leading-relaxed flex items-start gap-2">
+              <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Informasi Aktivasi:</strong> Silakan hubungi Admin Dinas Pendidikan setempat atau tunggu hingga akun Anda dikonfirmasi aktif sebelum login ke ARAPENA.
+              </span>
+            </div>
+
             {registeredInfo.note && (
               <p className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 text-left leading-relaxed">
                 {registeredInfo.note}
               </p>
             )}
 
-            <div className="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-left space-y-1.5 text-xs">
+            <div className="mt-3.5 rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-left space-y-1.5 text-xs">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-slate-500 shrink-0">Sekolah</span>
                 <span className="font-semibold text-slate-800 text-right break-words">
@@ -435,14 +455,20 @@ export function LoginScreen({ schoolLogo, schoolName, onLogin, onRegister }: Log
                   {registeredInfo.username}
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                <span className="text-slate-500 shrink-0">Status Akun</span>
+                <span className="font-semibold text-amber-700">
+                  {registeredInfo.pendingApproval === false ? 'Aktif' : 'Menunggu Aktivasi Admin'}
+                </span>
+              </div>
             </div>
 
             <button
               type="button"
               onClick={handleCloseSuccessPopup}
-              className="w-full mt-5 bg-brand-700 hover:bg-brand-800 text-white font-semibold text-sm py-2.5 px-4 rounded-lg shadow-sm transition-colors cursor-pointer"
+              className="w-full mt-4 bg-brand-700 hover:bg-brand-800 text-white font-semibold text-sm py-2.5 px-4 rounded-lg shadow-sm transition-colors cursor-pointer"
             >
-              Masuk Sekarang
+              Mengerti &amp; Kembali ke Halaman Masuk
             </button>
           </div>
         </div>

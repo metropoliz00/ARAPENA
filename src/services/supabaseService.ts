@@ -342,7 +342,8 @@ export async function pushStateToSupabase(
               alamat: state.school.alamat || '',
               email: state.school.email || '',
               logo: state.school.logo || null,
-              status: 'Aktif',
+              status:
+                (state.adminSchools || []).find((s) => s.npsn === activeNpsn)?.status || 'Aktif',
               progress,
               tahun_aktif: tahunAktif,
               updated_at: now,
@@ -800,6 +801,54 @@ export async function deleteYearWorkspaceFromSupabase(
   }
 }
 
+export async function listSupabaseSchools(config: SupabaseConfig): Promise<AdminSchool[]> {
+  const client = getSupabaseClient(config);
+  if (!client) return [];
+  try {
+    const { data, error } = await client
+      .from('arapena_schools')
+      .select('npsn, name, kec, kepsek, akreditasi, status, progress, updated_at')
+      .order('name', { ascending: true });
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row) => ({
+      npsn: String(row.npsn || ''),
+      name: String(row.name || ''),
+      kec: String(row.kec || ''),
+      kepsek: String(row.kepsek || ''),
+      akreditasi: (row.akreditasi === 'A' || row.akreditasi === 'C' ? row.akreditasi : 'B') as
+        | 'A'
+        | 'B'
+        | 'C',
+      status: String(row.status || 'Aktif'),
+      progress: Number(row.progress) || 0,
+      updatedAt: typeof row.updated_at === 'string' ? row.updated_at : undefined,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function updateSchoolStatusInSupabase(
+  npsn: string,
+  status: 'Aktif' | 'Nonaktif' | 'Menunggu Konfirmasi',
+  config: SupabaseConfig
+): Promise<{ ok: boolean; message: string }> {
+  const client = getSupabaseClient(config);
+  if (!client) return { ok: false, message: 'Supabase belum terhubung.' };
+  const cleanNpsn = npsn.trim();
+  if (!cleanNpsn) return { ok: false, message: 'NPSN sekolah tidak valid.' };
+  try {
+    const { error } = await client
+      .from('arapena_schools')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('npsn', cleanNpsn);
+    if (error) throw error;
+    return { ok: true, message: `Status sekolah berhasil diperbarui menjadi ${status}.` };
+  } catch (err) {
+    return { ok: false, message: formatSupabaseError(err) };
+  }
+}
+
 export async function authenticateWithSupabase(
   identifier: string,
   password: string,
@@ -824,12 +873,49 @@ export async function authenticateWithSupabase(
     const res = data as { ok?: boolean; message?: string; user?: Record<string, unknown> } | null;
     if (!res) return { handled: false, ok: false };
     if (!res.ok) {
-      return { handled: true, ok: false, message: res.message || 'Username atau kata sandi salah.' };
+      const rawMsg = res.message || 'Username atau kata sandi salah.';
+      const isInactive = /dinonaktifkan|belum aktif|menunggu/i.test(rawMsg);
+      return {
+        handled: true,
+        ok: false,
+        message: isInactive
+          ? 'Akun Anda belum aktif atau sedang dinonaktifkan. Silakan tunggu konfirmasi aktivasi dari Admin Dinas.'
+          : rawMsg,
+      };
     }
     const u = res.user || {};
     const rawNpsn = String(u.npsn || '').trim();
     const rawEmail = String(u.email || '').trim();
     const resolvedNpsn = rawNpsn || (/^\d{6,12}$/.test(rawEmail) ? rawEmail : '');
+    const role = (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
+      ? u.role
+      : 'Operator Sekolah') as UserRole;
+
+    if (role !== 'Admin Dinas' && resolvedNpsn) {
+      const { data: schRow, error: schErr } = await client
+        .from('arapena_schools')
+        .select('status')
+        .eq('npsn', resolvedNpsn)
+        .maybeSingle();
+      if (!schErr && schRow && typeof schRow.status === 'string') {
+        const st = schRow.status.trim();
+        if (st === 'Menunggu Konfirmasi') {
+          return {
+            handled: true,
+            ok: false,
+            message: 'Akun sekolah Anda masih menunggu konfirmasi aktivasi dari Admin Dinas.',
+          };
+        }
+        if (st === 'Nonaktif') {
+          return {
+            handled: true,
+            ok: false,
+            message: 'Akun sekolah Anda sedang dinonaktifkan oleh Admin Dinas.',
+          };
+        }
+      }
+    }
+
     return {
       handled: true,
       ok: true,
@@ -838,9 +924,7 @@ export async function authenticateWithSupabase(
         id: String(u.id || ''),
         username: String(u.username || ''),
         nama: String(u.nama || ''),
-        role: (u.role === 'Admin Dinas' || u.role === 'Kepala Sekolah'
-          ? u.role
-          : 'Operator Sekolah') as UserRole,
+        role,
         npsn: resolvedNpsn,
         email: /^\d{6,12}$/.test(rawEmail) ? '' : rawEmail,
         aktif: u.aktif !== false,
@@ -914,7 +998,33 @@ export async function saveSupabaseUser(
     if (error) throw error;
     const res = data as { ok?: boolean; id?: string; message?: string } | null;
     if (!res?.ok) {
-      return { ok: false, message: res?.message || 'Gagal menyimpan akun pengguna.' };
+      const errMsg = res?.message || 'Gagal menyimpan akun pengguna.';
+      const cleanNpsn = (payload.npsn || '').trim();
+      if (
+        payload.role !== 'Admin Dinas' &&
+        cleanNpsn &&
+        /foreign key|arapena_users_npsn_fkey/i.test(errMsg)
+      ) {
+        const retry = await client.rpc('arapena_save_user', {
+          p_id: isUuid ? payload.id : null,
+          p_username: payload.username.trim(),
+          p_nama: payload.nama.trim(),
+          p_role: payload.role,
+          p_npsn: null,
+          p_email: (payload.email || '').trim() || cleanNpsn,
+          p_password: payload.password || '',
+          p_aktif: payload.aktif,
+        });
+        const retryRes = retry.data as { ok?: boolean; id?: string; message?: string } | null;
+        if (!retry.error && retryRes?.ok) {
+          return {
+            ok: true,
+            id: retryRes.id,
+            message: retryRes.message || 'Akun pengguna berhasil disimpan ke database.',
+          };
+        }
+      }
+      return { ok: false, message: errMsg };
     }
     return {
       ok: true,
@@ -991,7 +1101,8 @@ export async function registerSchoolAndUserInSupabase(
       };
     }
 
-    // Coba pastikan baris sekolah tersedia terlebih dahulu (abaikan jika hak akses anon tabel belum dibuka)
+    // Coba pastikan baris sekolah tersedia terlebih dahulu dengan status Menunggu Konfirmasi
+    // (ignoreDuplicates: true agar status sekolah aktif yang sudah ada tidak tertimpa)
     const now = new Date().toISOString();
     const { error: schoolErr } = await client.from('arapena_schools').upsert(
       {
@@ -1000,7 +1111,7 @@ export async function registerSchoolAndUserInSupabase(
         kec: '',
         kepsek: '',
         akreditasi: 'B',
-        status: 'Aktif',
+        status: 'Menunggu Konfirmasi',
         progress: 0,
         tahun_aktif: payload.tahunAktif || '2026',
         updated_at: now,
@@ -1026,7 +1137,7 @@ export async function registerSchoolAndUserInSupabase(
         role: targetRole,
         npsn: cleanNpsn,
         password: payload.password,
-        aktif: true,
+        aktif: false,
       },
       config
     );
@@ -1042,7 +1153,7 @@ export async function registerSchoolAndUserInSupabase(
           npsn: '',
           email: cleanNpsn,
           password: payload.password,
-          aktif: true,
+          aktif: false,
         },
         config
       );
@@ -1055,7 +1166,7 @@ export async function registerSchoolAndUserInSupabase(
     return {
       ok: true,
       id: userRes.id,
-      message: 'Akun berhasil didaftarkan dan tersimpan di database.',
+      message: 'Akun berhasil didaftarkan dan menunggu konfirmasi aktivasi dari Admin Dinas.',
     };
   } catch (err) {
     return { ok: false, message: formatSupabaseError(err) };

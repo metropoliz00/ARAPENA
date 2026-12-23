@@ -37,6 +37,7 @@ import {
   deleteSchoolFromSupabase,
   deleteSupabaseUser,
   deleteYearWorkspaceFromSupabase,
+  listSupabaseSchools,
   listSupabaseUsers,
   loadReferensiFromSupabase,
   loadSupabaseConfig,
@@ -47,6 +48,7 @@ import {
   saveSupabaseConfig,
   saveSupabaseUser,
   testSupabaseConnection,
+  updateSchoolStatusInSupabase,
 } from './services/supabaseService';
 import {
   getWorkspaceKey,
@@ -670,7 +672,7 @@ export default function App() {
     username: string;
     password: string;
     confirmPassword: string;
-  }): Promise<{ ok: boolean; message?: string; savedToDb?: boolean }> => {
+  }): Promise<{ ok: boolean; message?: string; savedToDb?: boolean; pendingApproval?: boolean }> => {
     const { namaSekolah, npsn, role, username, password, confirmPassword } = payload;
     const cleanNama = namaSekolah.trim();
     const cleanNpsn = npsn.trim();
@@ -750,7 +752,7 @@ export default function App() {
           : `Operator - ${cleanNama}`,
       role: targetRole,
       npsn: cleanNpsn,
-      aktif: true,
+      aktif: false,
       updatedAt: new Date().toISOString(),
     };
 
@@ -767,7 +769,7 @@ export default function App() {
             kec: '',
             kepsek: '',
             akreditasi: 'B',
-            status: 'Aktif',
+            status: 'Menunggu Konfirmasi',
             progress: 0,
           },
         ];
@@ -788,17 +790,17 @@ export default function App() {
 
     if (savedToDb) {
       notify(
-        `Pendaftaran berhasil! Akun ${targetRole} (${cleanUsername}) tersimpan di database.`,
-        'success'
+        `Pendaftaran dikirim! Akun ${targetRole} (${cleanUsername}) menunggu konfirmasi aktivasi Admin Dinas.`,
+        'info'
       );
-      return { ok: true, savedToDb: true };
+      return { ok: true, savedToDb: true, pendingApproval: true };
     }
 
     const fallbackMsg = dbErrorMsg
-      ? `Akun tersimpan sementara di perangkat lokal karena gagal menyimpan ke database Supabase (${dbErrorMsg}).`
-      : 'Akun tersimpan sementara di perangkat lokal karena koneksi database Supabase belum dikonfigurasi.';
-    notify(fallbackMsg, 'error');
-    return { ok: true, savedToDb: false, message: fallbackMsg };
+      ? `Akun tersimpan sementara di perangkat lokal dan menunggu konfirmasi Admin Dinas (gagal sinkron Supabase: ${dbErrorMsg}).`
+      : 'Akun tersimpan sementara di perangkat lokal dan menunggu konfirmasi Admin Dinas.';
+    notify(fallbackMsg, 'info');
+    return { ok: true, savedToDb: false, pendingApproval: true, message: fallbackMsg };
   };
 
   const handleLogin = async (username: string, password: string, selectedRole?: UserRole) => {
@@ -837,6 +839,19 @@ export default function App() {
           sbConfig,
           targetNpsn || undefined
         );
+
+        if (pulled.ok && pulled.state && role !== 'Admin Dinas' && targetNpsn) {
+          const pulledSch = (pulled.state.adminSchools || []).find((s) => s.npsn === targetNpsn);
+          if (pulledSch?.status === 'Menunggu Konfirmasi') {
+            notify('Akun sekolah Anda masih menunggu konfirmasi aktivasi dari Admin Dinas.', 'error');
+            return;
+          }
+          if (pulledSch?.status === 'Nonaktif') {
+            notify('Akun sekolah Anda sedang dinonaktifkan oleh Admin Dinas.', 'error');
+            return;
+          }
+        }
+
         if (pulled.ok && pulled.state) {
           setState(pulled.state);
           setSbConnected(true);
@@ -879,7 +894,15 @@ export default function App() {
 
     if (matchedLocalUser) {
       if (!matchedLocalUser.aktif) {
-        notify('Akun ini sedang dinonaktifkan oleh Admin Dinas.', 'error');
+        const matchedSchStatus = state.adminSchools.find(
+          (s) => s.npsn === matchedLocalUser?.npsn
+        )?.status;
+        notify(
+          matchedSchStatus === 'Menunggu Konfirmasi'
+            ? 'Akun Anda belum aktif. Silakan tunggu konfirmasi aktivasi dari Admin Dinas.'
+            : 'Akun ini sedang dinonaktifkan oleh Admin Dinas.',
+          'error'
+        );
         return;
       }
       role = matchedLocalUser.role;
@@ -895,6 +918,18 @@ export default function App() {
         }
       } else if (/^\d{8}$/.test(cleanInput)) {
         targetNpsn = cleanInput;
+      }
+    }
+
+    if (role !== 'Admin Dinas' && targetNpsn) {
+      const targetSch = state.adminSchools.find((s) => s.npsn === targetNpsn);
+      if (targetSch?.status === 'Menunggu Konfirmasi') {
+        notify('Akun sekolah Anda masih menunggu konfirmasi aktivasi dari Admin Dinas.', 'error');
+        return;
+      }
+      if (targetSch?.status === 'Nonaktif') {
+        notify('Akun sekolah ini sedang dinonaktifkan oleh Admin Dinas.', 'error');
+        return;
       }
     }
 
@@ -2538,7 +2573,143 @@ export default function App() {
   const handleRefreshUsers = async () => {
     if (!sbConnected) return;
     const users = await listSupabaseUsers(sbConfig);
-    setState((prev) => ({ ...prev, users }));
+    if (users.length) {
+      setState((prev) => ({ ...prev, users }));
+    }
+  };
+
+  const handleRefreshAdminData = async () => {
+    if (!sbConfig.url || !sbConfig.anonKey) return;
+    const [users, sbSchools] = await Promise.all([
+      listSupabaseUsers(sbConfig),
+      listSupabaseSchools(sbConfig),
+    ]);
+    setState((prev) => {
+      let mergedSchools = prev.adminSchools;
+      if (sbSchools.length > 0) {
+        const sbMap = new Map(sbSchools.map((s) => [s.npsn, s]));
+        const localOnly = prev.adminSchools.filter((s) => !sbMap.has(s.npsn));
+        mergedSchools = [...sbSchools, ...localOnly];
+      }
+      return {
+        ...prev,
+        users: users.length > 0 ? users : prev.users,
+        adminSchools: mergedSchools,
+      };
+    });
+  };
+
+  const handleToggleSchoolStatus = async (npsn: string) => {
+    const cleanNpsn = npsn.trim();
+    const targetSchool = state.adminSchools.find((s) => s.npsn === cleanNpsn);
+    const nextStatus: 'Aktif' | 'Nonaktif' =
+      targetSchool?.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
+    const nextUserAktif = nextStatus === 'Aktif';
+    const now = new Date().toISOString();
+    const matchingUsers = (state.users || []).filter((u) => u.npsn === cleanNpsn);
+
+    setState((prev) => ({
+      ...prev,
+      adminSchools: prev.adminSchools.map((s) =>
+        s.npsn === cleanNpsn ? { ...s, status: nextStatus, updatedAt: now } : s
+      ),
+      users: (prev.users || []).map((u) =>
+        u.npsn === cleanNpsn ? { ...u, aktif: nextUserAktif, updatedAt: now } : u
+      ),
+    }));
+
+    if (sbConnected && sbConfig.mode === 'normalized') {
+      const [schRes] = await Promise.all([
+        updateSchoolStatusInSupabase(cleanNpsn, nextStatus, sbConfig),
+        ...matchingUsers.map((u) =>
+          saveSupabaseUser(
+            {
+              id: u.id,
+              username: u.username,
+              nama: u.nama,
+              role: u.role,
+              npsn: u.role === 'Admin Dinas' ? '' : u.npsn,
+              email: u.email,
+              password: '',
+              aktif: nextUserAktif,
+            },
+            sbConfig
+          )
+        ),
+      ]);
+      await handleRefreshUsers();
+      if (!schRes.ok) {
+        notify(`Gagal memperbarui status sekolah di database: ${schRes.message}`, 'error');
+        return;
+      }
+    }
+
+    notify(
+      `Akun sekolah ${targetSchool?.name || cleanNpsn} ${nextUserAktif ? 'diaktifkan' : 'dinonaktifkan'}.`,
+      nextUserAktif ? 'success' : 'info'
+    );
+  };
+
+  const handleToggleUserActive = async (user: AppUserAccount): Promise<boolean> => {
+    const nextAktif = !user.aktif;
+    if (user.role === 'Admin Dinas' && !nextAktif) {
+      const activeAdmins = (state.users || []).filter(
+        (u) => u.role === 'Admin Dinas' && u.aktif
+      ).length;
+      if (activeAdmins <= 1) {
+        notify('Tidak dapat menonaktifkan satu-satunya akun Admin Dinas yang aktif.', 'error');
+        return false;
+      }
+    }
+
+    const now = new Date().toISOString();
+
+    if (sbConnected && sbConfig.mode === 'normalized') {
+      const res = await saveSupabaseUser(
+        {
+          id: user.id,
+          username: user.username,
+          nama: user.nama,
+          role: user.role,
+          npsn: user.role === 'Admin Dinas' ? '' : user.npsn,
+          email: user.email,
+          password: '',
+          aktif: nextAktif,
+        },
+        sbConfig
+      );
+      if (!res.ok) {
+        notify(res.message, 'error');
+        return false;
+      }
+      if (nextAktif && user.npsn) {
+        await updateSchoolStatusInSupabase(user.npsn, 'Aktif', sbConfig);
+      }
+      await handleRefreshUsers();
+    }
+
+    setState((prev) => ({
+      ...prev,
+      users: (prev.users || []).map((u) =>
+        u.id === user.id || u.username === user.username
+          ? { ...u, aktif: nextAktif, updatedAt: now }
+          : u
+      ),
+      adminSchools:
+        nextAktif && user.npsn
+          ? prev.adminSchools.map((s) =>
+              s.npsn === user.npsn && s.status !== 'Aktif'
+                ? { ...s, status: 'Aktif', updatedAt: now }
+                : s
+            )
+          : prev.adminSchools,
+    }));
+
+    notify(
+      `Akun ${user.username} (${user.nama}) ${nextAktif ? 'diaktifkan' : 'dinonaktifkan'}.`,
+      nextAktif ? 'success' : 'info'
+    );
+    return true;
   };
 
   const handleSaveUserAccount = async (payload: {
@@ -2557,7 +2728,21 @@ export default function App() {
         notify(res.message, 'error');
         return false;
       }
+      if (payload.aktif && payload.npsn) {
+        await updateSchoolStatusInSupabase(payload.npsn, 'Aktif', sbConfig);
+      }
       await handleRefreshUsers();
+      setState((prev) => ({
+        ...prev,
+        adminSchools:
+          payload.aktif && payload.npsn
+            ? prev.adminSchools.map((s) =>
+                s.npsn === payload.npsn && s.status !== 'Aktif'
+                  ? { ...s, status: 'Aktif' }
+                  : s
+              )
+            : prev.adminSchools,
+      }));
       notify('Akun pengguna berhasil disimpan ke database.', 'success');
       return true;
     }
@@ -2578,7 +2763,13 @@ export default function App() {
       const updated = exists
         ? list.map((u) => (u.id === nextUser.id || u.username === nextUser.username ? nextUser : u))
         : [...list, nextUser];
-      return { ...prev, users: updated };
+      const updatedSchools =
+        payload.aktif && payload.npsn
+          ? prev.adminSchools.map((s) =>
+              s.npsn === payload.npsn && s.status !== 'Aktif' ? { ...s, status: 'Aktif' } : s
+            )
+          : prev.adminSchools;
+      return { ...prev, users: updated, adminSchools: updatedSchools };
     });
     notify(
       'Gagal menyimpan akun ke database Supabase: koneksi database belum aktif. Akun saat ini hanya tersimpan di perangkat lokal.',
@@ -2859,6 +3050,9 @@ export default function App() {
               onAddModal={() => setAddSchoolOpen(true)}
               onSwitchSchool={handleSwitchSchool}
               onDeleteSchool={handleDeleteAdminSchool}
+              onToggleSchoolStatus={handleToggleSchoolStatus}
+              onToggleUserActive={handleToggleUserActive}
+              onRefreshAdminData={handleRefreshAdminData}
               onSaveUser={handleSaveUserAccount}
               onDeleteUser={handleDeleteUserAccount}
             />
